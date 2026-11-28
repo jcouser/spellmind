@@ -344,8 +344,8 @@ function M.GetApp()
 		f.input:SetScript("OnEscapePressed", function() f:Hide() end)
 		f.input:SetScript("OnEnterPressed", function() f:Hide() end)
 		f.input:SetScript("OnTextChanged", function(self, user)
-			if user and self:GetText() ~= ns.APP_URL then
-				self:SetText(ns.APP_URL)
+			if user and self:GetText() ~= ns.APP_DOWNLOAD then
+				self:SetText(ns.APP_DOWNLOAD)
 				if self.HighlightText then self:HighlightText() end
 			end
 		end)
@@ -356,7 +356,7 @@ function M.GetApp()
 		f:Hide()
 		M.appBox = f
 	end
-	f.input:SetText(ns.APP_URL)
+	f.input:SetText(ns.APP_DOWNLOAD)
 	f:ClearAllPoints()
 	f:SetPoint("CENTER", UIParent, "CENTER", 0, 120)
 	f:Show()

@@ -426,8 +426,8 @@ local function Build()
 	f.link:SetAutoFocus(false)
 	f.link:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
 	f.link:SetScript("OnTextChanged", function(self, user)
-		if user and self:GetText() ~= ns.APP_URL then
-			self:SetText(ns.APP_URL)
+		if user and self:GetText() ~= ns.APP_DOWNLOAD then
+			self:SetText(ns.APP_DOWNLOAD)
 			if self.HighlightText then self:HighlightText() end
 		end
 	end)
@@ -500,7 +500,7 @@ function WL.Show()
 		end
 		by = by - h - 12
 	end
-	f.link:SetText(ns.APP_URL)
+	f.link:SetText(ns.APP_DOWNLOAD)
 	f.link:ClearAllPoints()
 	f.hint:ClearAllPoints()
 	if heard then

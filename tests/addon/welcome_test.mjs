@@ -16,7 +16,7 @@ test('a new account: the welcome 6 s after login, with the app\'s link to copy; 
   assert.ok(open(vm));
   assert.equal(vm.evaluate('SpellmindWelcome.title:GetText()'), 'Welcome to Spellmind');
   assert.match(vm.evaluate('SpellmindWelcome.app:GetText()'), /free Spellmind app/);
-  assert.equal(vm.evaluate('SpellmindWelcome.link:GetText()'), 'https://github.com/jcouser/spellmind');
+  assert.equal(vm.evaluate('SpellmindWelcome.link:GetText()'), 'https://github.com/jcouser/spellmind/releases/latest');
   assert.equal(vm.evaluate('tostring(SpellmindWelcome.link.shown)'), 'true');
   assert.equal(vm.evaluate('tostring(SpellmindDB.welcomed)'), 'true');
   vm.advance(4);

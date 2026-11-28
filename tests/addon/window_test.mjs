@@ -197,6 +197,11 @@ test('compact: the rail goes and the chat takes the width; each mode keeps its o
 test('an empty conversation, no app ever heard: the app\'s card, its features and the newest release\'s link, no starters (the player, 2026-11-28)', () => {
   const vm = newVM().login().advance(3.1);
   vm.slash('');
+  // The first seconds after a login: the app's answer may still be on its way, so no card yet.
+  assert.equal(vm.evaluate('tostring(SpellmindWindow.welcome.shown)'), 'true');
+  assert.equal(vm.evaluate('tostring(SpellmindWindow.card and SpellmindWindow.card.shown)'), 'nil');
+  vm.advance(6);
+  vm.run('NS.Window.CheckCard()');
   assert.equal(vm.evaluate('tostring(SpellmindWindow.welcome.shown)'), 'false');
   assert.equal(vm.evaluate('tostring(SpellmindWindow.card.shown)'), 'true');
   assert.equal(vm.evaluate('SpellmindWindow.card.title:GetText()'), 'Chat with your own AI');
@@ -219,7 +224,7 @@ test('an empty conversation: a welcome and three starter chips; a starter asks; 
   vm.slash('');
   // The app there: the welcome, not the app's card.
   vm.run('NS.Link.AppGone = function() return false end; NS.Window.CheckCard()');
-  assert.equal(vm.evaluate('tostring(SpellmindWindow.card.shown)'), 'false');
+  assert.notEqual(vm.evaluate('tostring(SpellmindWindow.card and SpellmindWindow.card.shown)'), 'true');
   assert.equal(vm.evaluate('tostring(SpellmindWindow.welcome.shown)'), 'true');
   assert.match(vm.evaluate('SpellmindWindow.welcome:GetText()'), /^Ask me anything about your character/);
   assert.deepEqual(list(vm, 'SpellmindWindow.chipTexts'), ['What should I train next?', 'Any upgrades in my bags?', 'Which quests should I do now?']);

@@ -506,7 +506,7 @@ test('/sm app: the Get the app box, its link the project page to copy; nothing s
   vm.slash('app');
   assert.equal(vm.outbox().length, before, 'nothing sent');
   assert.equal(vm.evaluate('tostring(NS.Marks.appBox:IsShown())'), 'true');
-  assert.equal(vm.evaluate('NS.Marks.appBox.input:GetText()'), 'https://github.com/jcouser/spellmind');
+  assert.equal(vm.evaluate('NS.Marks.appBox.input:GetText()'), 'https://github.com/jcouser/spellmind/releases/latest');
   assert.match(vm.evaluate('NS.Marks.GET_APP_TEXT'), /Every tab works without it/);
 });
 

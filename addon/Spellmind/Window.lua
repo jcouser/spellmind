@@ -48,6 +48,15 @@ W.CARD_NEW_TEXT = "The chat needs the free Spellmind app for Windows or Linux. I
 W.CARD_START = "Start the Spellmind app to chat"
 W.CARD_START_TEXT = "The app isn't running. Start it from the Start menu, or its icon by the clock, and the chat picks up here. Every other tab works without it."
 W.CARD_HINT = "Get the latest version: click the link, press Ctrl+C, then paste it in your browser."
+-- Not in the first seconds after a login or /reload (the player, 2026-11-28: not at every game launch):
+-- the app's first answer comes in by then (Welcome.lua waits 6 s for it too), unless it said it closed.
+W.CARD_WAIT = 8
+function W.NoApp()
+	local L = ns.Link
+	if not (L and L.AppGone and L.AppGone()) then return false end
+	if L.AppClosed and L.AppClosed() then return true end
+	return GetTime() - (tonumber(R.linkStartAt) or 0) >= W.CARD_WAIT
+end
 
 W.MEDIA = "Interface\\AddOns\\Spellmind\\Media\\"
 
@@ -541,7 +550,7 @@ function W.Layout(stick)
 	end
 	for i = #msgs + 1, #f.rows do f.rows[i]:Hide(); f.rows[i].icon:Hide() end
 	-- Nothing said yet: a welcome, with starter chips; or, with no app to answer, the app's card.
-	local noApp = #msgs == 0 and ns.Link and ns.Link.AppGone and ns.Link.AppGone() or false
+	local noApp = #msgs == 0 and W.NoApp()
 	f.cardShown = noApp
 	if f.card and not noApp then f.card:Hide() end
 	f.welcome:SetShown(#msgs == 0 and not noApp)
@@ -840,7 +849,7 @@ end
 function W.CheckCard()
 	local f = win
 	if not f or not f:IsShown() or not ns.db then return end
-	local noApp = #ns.Chat.Msgs() == 0 and ns.Link.AppGone() or false
+	local noApp = #ns.Chat.Msgs() == 0 and W.NoApp()
 	local known = ns.Link.AppKnown and ns.Link.AppKnown() and true or false
 	if noApp ~= (f.cardShown or false) or (noApp and known ~= f.cardKnown) then W.Layout() end
 end

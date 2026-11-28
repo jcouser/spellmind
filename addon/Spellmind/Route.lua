@@ -1328,6 +1328,7 @@ function RT.Build()
 		return d
 	end or nil
 	if Q then route.where = RT.Zones(true) end
+	route.dungeons = RT.DungeonPicks()
 	return route
 end
 
@@ -1535,7 +1536,8 @@ end
 -- still had quests for them, and the AI said stay. So the zones are ranked by what's really left for
 -- this character (quests it can pick up there now, at its level, not done, and its log's quests there),
 -- against the time it takes to get there and do them. Needs QuestieDB.
-RT.WHERE_SHOWN = 3
+RT.WHERE_SHOWN = 5 -- lines: a class quest, up to RT.WHERE_DUNGEONS dungeons, then zones
+RT.WHERE_ZONES = 3 -- of them zones, at most
 RT.WHERE_MAX = 5 -- other zones kept (for the tracker and the AI)
 RT.WHERE_MIN = 2 -- fewer quests than this isn't somewhere to go next
 RT.QUEST_MINUTES = 5 -- a quest's time, on average: to the giver, the objectives, back
@@ -1885,6 +1887,44 @@ function RT.ClassReady(route)
 	return nil
 end
 
+-- Dungeons to point to while questing (the player, 2026-11-28: "could Where next also have dungeon
+-- recommendations"): the ones with quests in the log or to pick up now, at the level (the Route tab's
+-- Prep list), the most to do first; at most RT.WHERE_DUNGEONS. { { name, range, log, now } }.
+RT.WHERE_DUNGEONS = 2
+function RT.DungeonPicks()
+	local D = DG()
+	if not (D and D.Quests and D.FromLog and D.AtLevel) then return {} end
+	local out, seen = {}, {}
+	local function Add(name, low, high)
+		local key = D.Norm(name)
+		if seen[key] then return end
+		seen[key] = true
+		local ok, qs = pcall(D.Quests, name)
+		if not ok or not qs or (qs.total or 0) == 0 then return end
+		local now = 0
+		for _, q in ipairs(qs.pickup or {}) do if not q.after and not q.at then now = now + 1 end end
+		local log = #(qs.log or {})
+		if log + now == 0 then return end
+		out[#out + 1] = { name = name, range = D.Range(low, high), log = log, now = now }
+	end
+	for _, d in ipairs(D.FromLog() or {}) do Add(d.name, d.low, d.high) end
+	for _, d in ipairs(D.AtLevel() or {}) do Add(d.name, d.low, d.high) end
+	table.sort(out, function(a, b)
+		local sa, sb = 2 * a.log + a.now, 2 * b.log + b.now
+		if sa ~= sb then return sa > sb end
+		return a.name < b.name
+	end)
+	while #out > RT.WHERE_DUNGEONS do table.remove(out) end
+	return out
+end
+-- "Excavation Site: Wetlands (24–29) · 3 in your log, 2 to pick up"
+function RT.DungeonText(d)
+	local bits = {}
+	if d.log > 0 then bits[#bits + 1] = d.log .. " in your log" end
+	if d.now > 0 then bits[#bits + 1] = d.now .. " to pick up" end
+	return "|cff66bbffDungeon:|r |cffffd100" .. ns.Escape(d.name) .. "|r" .. (d.range and (" (" .. d.range .. ")") or "") .. " · " .. table.concat(bits, ", ")
+end
+
 -- The other zones for the tracker: the best few, always (the player, 2026-11-19: in Loch Modan with
 -- steps left, Wetlands couldn't be chosen; it showed only once few were left), the chosen one among them.
 function RT.WhereLines(route)
@@ -1892,7 +1932,7 @@ function RT.WhereLines(route)
 	local aimed
 	for _, z in ipairs(route.where or {}) do
 		if not z.here then
-			if #out < RT.WHERE_SHOWN then out[#out + 1] = z
+			if #out < RT.WHERE_ZONES then out[#out + 1] = z
 			elseif R.routeAim and z.area == R.routeAim then aimed = z end
 		end
 	end
@@ -2617,6 +2657,8 @@ local function Build()
 			local z = self.zone
 			if z and z.classLine then
 				RT.SetMode("class", z.classLine.id, z.classLine.name)
+			elseif z and z.dungeon then
+				RT.SetMode("dungeon", z.dungeon.name)
 			elseif z then
 				RT.Aim(z)
 			end
@@ -2900,12 +2942,13 @@ function RT.Draw()
 		local left = total - done
 		if left > 0 then shownWhere[1] = { instead = true, area = going.area, zone = route.zone, left = left } end
 		for _, z in ipairs(route.where or {}) do
-			if not z.here and z ~= going and #shownWhere < RT.WHERE_SHOWN then shownWhere[#shownWhere + 1] = z end
+			if not z.here and z ~= going and #shownWhere < RT.WHERE_ZONES then shownWhere[#shownWhere + 1] = z end
 		end
 	else
 		local named = not cur and (RT.NextZone(route) or wl[1]) or nil
 		local ready = RT.ClassReady(route)
 		if ready then shownWhere[1] = { classLine = ready } end
+		for _, d in ipairs(route.dungeons or {}) do if #shownWhere < RT.WHERE_SHOWN then shownWhere[#shownWhere + 1] = { dungeon = d } end end
 		for _, z in ipairs(wl) do if z ~= named and #shownWhere < RT.WHERE_SHOWN then shownWhere[#shownWhere + 1] = z end end
 	end
 	local whereH, awayH = 0, 0
@@ -2916,6 +2959,8 @@ function RT.Draw()
 		if z and z.classLine then
 			local l = z.classLine
 			b.text:SetText("|cffff9933Class quest:|r |cffffd100" .. ns.Escape(l.name) .. "|r · " .. ns.Escape(l.current.from or l.current.name))
+		elseif z and z.dungeon then
+			b.text:SetText(RT.DungeonText(z.dungeon))
 		elseif z and z.instead then
 			b.text:SetText("|cff19ff19Quest here instead:|r |cffffd100" .. ns.Escape(z.zone or "here") .. "|r, " .. z.left .. (z.left == 1 and " step" or " steps"))
 		else

@@ -423,7 +423,7 @@ test('Where next: done here, the band names the next zone and Go pins it', () =>
 
 test('Where next shows with plenty left here, so a zone can be chosen (the player, 2026-11-19: in Loch Modan, Wetlands couldn\'t be)', () => {
   const vm = newVM({ before: ZONE + MORE }).login().advance(9);
-  vm.run('NS.Route.WHERE_SHOWN = 1');
+  vm.run('NS.Route.WHERE_ZONES = 1');
   vm.slash('route');
   assert.ok(vm.num('select(2, NS.Route.Progress()) - select(1, NS.Route.Progress())') > 1, 'plenty left');
   assert.equal(vm.evaluate('tostring(SpellmindRoute.whereLabel.shown)'), 'true');
@@ -1140,6 +1140,21 @@ const ITEM_START = where => `
   local startedBy = LibQuestieDB.Quest.startedBy
   LibQuestieDB.Quest.startedBy = function(id) if id == 1003 then return { {}, {}, { 8800 } } end return startedBy(id) end
   LibQuestieDB.Item = { name = function(id) return items[id] and items[id].name end, npcDrops = function(id) return items[id] and items[id].drops end }`;
+
+test('questing: Where next names a dungeon at your level with quests for you; a click plans its prep (the player, 2026-11-28)', () => {
+  const vm = newVM({ before: ZONE + PREP + `
+    STUB.lfg = { { 1, "The Deadmines", 17, 26 }, { 2, "Ragefire Chasm", 13, 18 } }
+    STUB.UseLFG()` }).login().advance(9);
+  vm.slash('route');
+  const picks = vm.json('NS.R.route.dungeons');
+  assert.deepEqual(picks, [{ name: 'The Deadmines', range: '17–26', log: 0, now: 2 }], 'Red Silk Bandanas and The Defias Brotherhood; Ragefire Chasm has nothing for you');
+  const lines = vm.json('(function() local t = {} for _, b in ipairs(SpellmindRoute.where) do if b.shown then t[#t + 1] = b.text:GetText() end end return t end)()')
+    .map(l => l.replace(/\|c[0-9a-f]{8}|\|r/g, ''));
+  assert.ok(lines.includes('Dungeon: The Deadmines (17–26) · 2 to pick up'), JSON.stringify(lines));
+  vm.run('for _, b in ipairs(SpellmindRoute.where) do if b.zone and b.zone.dungeon then b.scripts.OnClick(b) end end');
+  assert.equal(vm.evaluate('SpellmindRoute.title:GetText()'), 'Route · The Deadmines prep');
+  assert.equal(vm.evaluate('tostring(NS.R.route.dungeons)'), 'nil', 'none while planning one');
+});
 
 test('dungeon prep: a chain\'s step started by an item dropped in the dungeon holds up the steps after it (the player, 2026-11-28: Prehistoric Prism shown as a pick up before Lost Relic Carry)', () => {
   const vm = newVM({ before: ZONE + PREP }).login().advance(9);

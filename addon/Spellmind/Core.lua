@@ -24,6 +24,8 @@ ns.ADDON = ADDON_NAME or "Spellmind"
 ns.VERSION = "0.6.8"
 -- Where the free Spellmind app is (the "Get the app" box, Marks.lua): the project's page, not a file.
 ns.APP_URL = "https://github.com/jcouser/spellmind"
+-- The newest release, its downloads first (the chat's card for a player with no app running).
+ns.APP_DOWNLOAD = ns.APP_URL .. "/releases/latest"
 ns.PROTOCOL = 2
 ns.SLOT_COUNT = 200
 ns.SLOT_PREFIX = "Spellmind_S"

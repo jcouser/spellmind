@@ -194,9 +194,32 @@ test('compact: the rail goes and the chat takes the width; each mode keeps its o
   assert.equal(vm.num('SpellmindPanel:GetWidth()'), 500, 'compact\'s own size kept');
 });
 
+test('an empty conversation, no app ever heard: the app\'s card, its features and the newest release\'s link, no starters (the player, 2026-11-28)', () => {
+  const vm = newVM().login().advance(3.1);
+  vm.slash('');
+  assert.equal(vm.evaluate('tostring(SpellmindWindow.welcome.shown)'), 'false');
+  assert.equal(vm.evaluate('tostring(SpellmindWindow.card.shown)'), 'true');
+  assert.equal(vm.evaluate('SpellmindWindow.card.title:GetText()'), 'Chat with your own AI');
+  assert.match(vm.evaluate('SpellmindWindow.card.text:GetText()'), /needs the free Spellmind app for Windows or Linux/);
+  assert.deepEqual(vm.json('(function() local t = {} for _, r in ipairs(SpellmindWindow.card.rows) do t[#t + 1] = r.title:GetText() end return t end)()'),
+    ['Roads every player walks', 'Ask your own AI', 'Break it down', 'Review my route'], 'the welcome\'s app features');
+  assert.equal(vm.evaluate('SpellmindWindow.card.link:GetText()'), 'https://github.com/jcouser/spellmind/releases/latest');
+  // Typing can't change the link.
+  vm.run('SpellmindWindow.card.link:SetText("x"); SpellmindWindow.card.link.scripts.OnTextChanged(SpellmindWindow.card.link, true)');
+  assert.equal(vm.evaluate('SpellmindWindow.card.link:GetText()'), 'https://github.com/jcouser/spellmind/releases/latest');
+  assert.deepEqual(list(vm, 'SpellmindWindow.chipTexts'), [], 'no starters with no one to answer them');
+  // Heard on this account before (or its inbox written): start it, not get it.
+  vm.run('NS.db.appKnown = true; NS.Window.CheckCard()');
+  assert.equal(vm.evaluate('SpellmindWindow.card.title:GetText()'), 'Start the Spellmind app to chat');
+  assert.match(vm.evaluate('SpellmindWindow.card.text:GetText()'), /Start menu, or its icon by the clock/);
+});
+
 test('an empty conversation: a welcome and three starter chips; a starter asks; the window is solid, not see-through', () => {
   const vm = newVM().login().advance(3.1);
   vm.slash('');
+  // The app there: the welcome, not the app's card.
+  vm.run('NS.Link.AppGone = function() return false end; NS.Window.CheckCard()');
+  assert.equal(vm.evaluate('tostring(SpellmindWindow.card.shown)'), 'false');
   assert.equal(vm.evaluate('tostring(SpellmindWindow.welcome.shown)'), 'true');
   assert.match(vm.evaluate('SpellmindWindow.welcome:GetText()'), /^Ask me anything about your character/);
   assert.deepEqual(list(vm, 'SpellmindWindow.chipTexts'), ['What should I train next?', 'Any upgrades in my bags?', 'Which quests should I do now?']);

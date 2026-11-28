@@ -39,6 +39,15 @@ local win
 
 W.WELCOME = "Ask me anything about your character: gear, talents, spells, quests, professions or gold.\n\nShift-click an item or a quest into the box to ask about it."
 W.STARTERS = { "What should I train next?", "Any upgrades in my bags?", "Which quests should I do now?" }
+-- No app to answer (the player, 2026-11-28: the chat should say what the app is for and where to get
+-- it, as the welcome does): a card in place of the welcome and the starters, with the app's features
+-- (Welcome.lua's) and the newest release's link to copy. Never heard of on this account: get it;
+-- known here but not running: start it.
+W.CARD_NEW = "Chat with your own AI"
+W.CARD_NEW_TEXT = "The chat needs the free Spellmind app for Windows or Linux. It sits by the clock while you play, asks your own AI about your character, and brings the answers here. No account, no subscription."
+W.CARD_START = "Start the Spellmind app to chat"
+W.CARD_START_TEXT = "The app isn't running. Start it from the Start menu, or its icon by the clock, and the chat picks up here. Every other tab works without it."
+W.CARD_HINT = "Get the latest version: click the link, press Ctrl+C, then paste it in your browser."
 
 W.MEDIA = "Interface\\AddOns\\Spellmind\\Media\\"
 
@@ -345,6 +354,119 @@ local function TextWidth(fs)
 	return tonumber(w) or 100
 end
 
+-- The app's card (W.CARD_*): built once, in the list.
+local CARD_BACK = { bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+	tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } }
+local function Card(f)
+	if f.card then return f.card end
+	local c = CreateFrame("Frame", nil, f.content, "BackdropTemplate")
+	if ns.Theme then ns.Theme.Adopt(c, "box") end
+	if c.SetBackdrop then
+		c:SetBackdrop(CARD_BACK)
+		c:SetBackdropColor(0.13, 0.09, 0.26, 0.95)
+		c:SetBackdropBorderColor(1, 0.82, 0, 0.8)
+	end
+	c.icon = c:CreateTexture(nil, "ARTWORK")
+	c.icon:SetSize(34, 34)
+	c.icon:SetTexture(W.PORTRAIT)
+	c.title = c:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	c.title:SetJustifyH("LEFT")
+	c.text = c:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	c.text:SetJustifyH("LEFT")
+	if c.text.SetWordWrap then c.text:SetWordWrap(true) end
+	if c.text.SetSpacing then c.text:SetSpacing(2) end
+	c.rows = {}
+	c.hint = c:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	c.hint:SetJustifyH("LEFT")
+	if c.hint.SetWordWrap then c.hint:SetWordWrap(true) end
+	c.hint:SetText(W.CARD_HINT)
+	-- The link, to copy: typing can't change it (as in the welcome's).
+	c.link = CreateFrame("EditBox", nil, c, "BackdropTemplate")
+	if ns.Theme then ns.Theme.Adopt(c.link, "box") end
+	c.link:SetHeight(24)
+	if c.link.SetBackdrop then
+		c.link:SetBackdrop(CARD_BACK)
+		c.link:SetBackdropColor(0.07, 0.05, 0.14, 0.95)
+		c.link:SetBackdropBorderColor(0.5, 0.4, 0.85, 1)
+	end
+	c.link:SetFontObject(ChatFontNormal)
+	c.link:SetTextInsets(6, 6, 0, 0)
+	c.link:SetAutoFocus(false)
+	c.link:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+	c.link:SetScript("OnTextChanged", function(self, user)
+		if user and self:GetText() ~= ns.APP_DOWNLOAD then
+			self:SetText(ns.APP_DOWNLOAD)
+			if self.HighlightText then self:HighlightText() end
+		end
+	end)
+	c.link:SetScript("OnEditFocusGained", function(self) if self.HighlightText then self:HighlightText() end end)
+	c.link:SetText(ns.APP_DOWNLOAD)
+	f.card = c
+	return c
+end
+
+-- The card laid out at y in a list listW wide: its title and line by whether the app is known here,
+-- each feature under the last, the hint and the link. Returns the y below it.
+local function LayCard(f, listW, y)
+	local c = Card(f)
+	local known = ns.Link and ns.Link.AppKnown and ns.Link.AppKnown()
+	local w = listW - 8
+	c:SetWidth(w)
+	c:ClearAllPoints()
+	c:SetPoint("TOPLEFT", f.content, "TOPLEFT", 4, y)
+	local by = -14
+	c.icon:ClearAllPoints()
+	c.icon:SetPoint("TOPLEFT", c, "TOPLEFT", 14, by)
+	c.title:SetText(known and W.CARD_START or W.CARD_NEW)
+	c.title:SetWidth(w - 28 - 46)
+	c.title:ClearAllPoints()
+	c.title:SetPoint("TOPLEFT", c, "TOPLEFT", 14 + 46, by)
+	c.text:SetText(known and W.CARD_START_TEXT or W.CARD_NEW_TEXT)
+	c.text:SetWidth(w - 28 - 46)
+	c.text:ClearAllPoints()
+	c.text:SetPoint("TOPLEFT", c.title, "BOTTOMLEFT", 0, -4)
+	by = by - math.max(34, (tonumber(c.title:GetStringHeight()) or 16) + 4 + (tonumber(c.text:GetStringHeight()) or 30)) - 14
+	local features = ns.Welcome and ns.Welcome.APP_FEATURES or {}
+	for k, ft in ipairs(features) do
+		local row = c.rows[k]
+		if not row then
+			row = {}
+			row.icon = c:CreateTexture(nil, "ARTWORK")
+			row.icon:SetSize(24, 24)
+			row.title = c:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+			row.title:SetJustifyH("LEFT")
+			row.text = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+			row.text:SetJustifyH("LEFT")
+			if row.text.SetWordWrap then row.text:SetWordWrap(true) end
+			if row.text.SetSpacing then row.text:SetSpacing(2) end
+			c.rows[k] = row
+		end
+		row.icon:SetTexture(ft.icon)
+		row.title:SetText(ft.title)
+		row.text:SetText(ft.text)
+		row.title:SetWidth(w - 28 - 32)
+		row.text:SetWidth(w - 28 - 32)
+		row.icon:ClearAllPoints(); row.icon:SetPoint("TOPLEFT", c, "TOPLEFT", 14, by)
+		row.title:ClearAllPoints(); row.title:SetPoint("TOPLEFT", c, "TOPLEFT", 14 + 32, by)
+		row.text:ClearAllPoints(); row.text:SetPoint("TOPLEFT", row.title, "BOTTOMLEFT", 0, -3)
+		by = by - math.max(24, (tonumber(row.title:GetStringHeight()) or 14) + 3 + (tonumber(row.text:GetStringHeight()) or 26)) - 10
+	end
+	by = by - 2
+	c.hint:SetWidth(w - 30)
+	c.hint:ClearAllPoints()
+	c.hint:SetPoint("TOPLEFT", c, "TOPLEFT", 16, by)
+	by = by - (tonumber(c.hint:GetStringHeight()) or 12) - 4
+	c.link:SetText(ns.APP_DOWNLOAD)
+	c.link:SetWidth(w - 28)
+	c.link:ClearAllPoints()
+	c.link:SetPoint("TOPLEFT", c, "TOPLEFT", 14, by)
+	by = by - 24 - 14
+	c:SetHeight(-by)
+	c:Show()
+	f.cardKnown = known and true or false
+	return y + by - W.GAP
+end
+
 -- Every row laid out again (after a new message, a resize or a /reload).
 function W.Layout(stick)
 	local f = win
@@ -418,9 +540,14 @@ function W.Layout(stick)
 		row:Show()
 	end
 	for i = #msgs + 1, #f.rows do f.rows[i]:Hide(); f.rows[i].icon:Hide() end
-	-- Nothing said yet: a welcome, with starter chips.
-	f.welcome:SetShown(#msgs == 0)
-	if #msgs == 0 then
+	-- Nothing said yet: a welcome, with starter chips; or, with no app to answer, the app's card.
+	local noApp = #msgs == 0 and ns.Link and ns.Link.AppGone and ns.Link.AppGone() or false
+	f.cardShown = noApp
+	if f.card and not noApp then f.card:Hide() end
+	f.welcome:SetShown(#msgs == 0 and not noApp)
+	if noApp then
+		y = LayCard(f, listW, -8)
+	elseif #msgs == 0 then
 		f.welcome:SetWidth(listW - 40)
 		f.welcome:ClearAllPoints()
 		f.welcome:SetPoint("TOP", f.content, "TOP", 0, -16)
@@ -430,7 +557,7 @@ function W.Layout(stick)
 	for _, c in ipairs(f.chips) do c:Hide() end
 	local last = msgs[#msgs]
 	f.chipTexts = {}
-	local asks = #msgs == 0 and W.STARTERS or (last and last.w == "sm" and type(last.c) == "table" and #last.c > 0 and last.c) or nil
+	local asks = #msgs == 0 and (not noApp and W.STARTERS or nil) or (last and last.w == "sm" and type(last.c) == "table" and #last.c > 0 and last.c) or nil
 	-- The last reply's pins come first: "Pin: Malissa", each a button.
 	local pins = last and last.w == "sm" and type(last.p) == "table" and #last.p > 0 and last.p or nil
 	local skips = last and last.w == "sm" and type(last.s) == "table" and #last.s > 0 and last.s or nil
@@ -635,6 +762,11 @@ function W.Build()
 	end)
 
 	f:SetScript("OnSizeChanged", function() if win then W.Layout() end end)
+	-- The app starting or stopping changes nothing else on screen here: checked each second while shown.
+	f:SetScript("OnUpdate", function(self, elapsed)
+		self.cardTick = (self.cardTick or 0) + (tonumber(elapsed) or 0)
+		if self.cardTick >= 1 then self.cardTick = 0; W.CheckCard() end
+	end)
 	f:Hide()
 	win = f
 	HookLinks()
@@ -704,10 +836,20 @@ function W.Placeholder()
 	f.hint:SetShown(empty and not f.input:HasFocus())
 end
 
+-- The app's card shown when it should be (an empty chat, no app to answer), and saying get or start.
+function W.CheckCard()
+	local f = win
+	if not f or not f:IsShown() or not ns.db then return end
+	local noApp = #ns.Chat.Msgs() == 0 and ns.Link.AppGone() or false
+	local known = ns.Link.AppKnown and ns.Link.AppKnown() and true or false
+	if noApp ~= (f.cardShown or false) or (noApp and known ~= f.cardKnown) then W.Layout() end
+end
+
 -- The header's controls and the status line, from R.ai and the link's status.
 function W.Refresh()
 	local f = win
 	if not f then return end
+	W.CheckCard()
 	local ai = R.ai
 	local hasAI = type(ai) == "table"
 	f.effort:SetShown(hasAI and type(ai.efforts) == "table" and #ai.efforts > 0)

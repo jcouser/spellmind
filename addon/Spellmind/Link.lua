@@ -495,6 +495,7 @@ end
 
 function L.NoteBridge(at)
 	at = at or GetTime()
+	if ns.db then ns.db.appKnown = true end
 	if not R.bridgeSeenAt or at > R.bridgeSeenAt then R.bridgeSeenAt = at end
 end
 
@@ -515,6 +516,12 @@ end
 -- 2026-11-13: with the app quit, the chat and the card both said "Thinking…").
 function L.AppGone()
 	return L.AppAway() or not L.BridgeAlive()
+end
+
+-- Whether this account has had the app (the player, 2026-11-28: the chat's card says "start it" then,
+-- "get it" before): heard from once, or its inbox file written on this PC.
+function L.AppKnown()
+	return (ns.db and ns.db.appKnown == true) or R.appInstalled == true
 end
 
 function L.Beat()
@@ -950,6 +957,8 @@ end
 function L.ProcessInbox()
 	local inbox = SpellmindInbox
 	SpellmindInbox = nil
+	-- Written by the app: it's installed on this PC, running or not.
+	if type(inbox) == "table" then R.appInstalled = true; if ns.db then ns.db.appKnown = true end end
 	if type(inbox) == "table" then L.HandleSlotData(inbox, "inbox") end
 end
 

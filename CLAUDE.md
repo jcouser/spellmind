@@ -18,6 +18,10 @@ After changing files in `addon/Spellmind/` that the player will try in game:
 
 Never copy over `Inbox.lua`, `Roads.lua` or `sig/` there: the app writes those while it runs.
 
+## Dungeon quest review
+
+`node tools/dungeon-quest-review.mjs` checks every WoW Forever dungeon quest in NeedRoll's data (which its author corrects by hand) against what the route would say from QuestieDB's data: pick ups and turn-ins inside or outside, prerequisites, and quests the route wouldn't know are a dungeon's. It reads both addons from the game's AddOns folder (`--addons <folder>` or `WOW_ADDONS` to point elsewhere) and only reads them. Nothing of NeedRoll's goes into Spellmind. Re-run it after Questie or NeedRoll update, or after changing the route's dungeon rules in `Route.lua`, and keep the rules in the script in step with those.
+
 ## Tests
 
 `npm test` runs everything. `node --test tests/addon/route_test.mjs` runs one file.

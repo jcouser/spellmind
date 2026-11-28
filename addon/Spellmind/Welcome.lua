@@ -27,7 +27,7 @@ WL.TITLE = "Welcome to Spellmind"
 WL.INTRO = "Your companion for WoW Forever. It knows your character as you play, and says what to do next."
 -- The welcome shows the highlights of every version after this one (the last that players had): set it
 -- to the version before the one being published (docs/releasing.md).
-WL.FRESH_SINCE = "0.6.5"
+WL.FRESH_SINCE = "0.6.8"
 WL.TRY_ALWAYS = "route" -- the welcome's Try it now when nothing is new
 -- What's always there, after what's new. The quest route since 0.5.0 (published 2026-11-20): once it's no
 -- longer new, a new player still meets it here.
@@ -167,6 +167,23 @@ WL.NEWS = {
 			"Fixed: walking along a trail, the arrow's yards could climb before they dropped.",
 			"Fixed: a quest handed in in another zone could be a step at this zone's map edge, the nearest point to it, as if it were a short walk.",
 			"Fixed: a step's line named the same quest once for each of its objectives.",
+		} },
+	{ version = "0.7.0", try = "route",
+		headline = "Dungeons, planned properly",
+		tagline = "Spellmind now knows which of your quests are done in a run, what to pick up before you go, and where every WoW Forever dungeon's way in is.",
+		features = {
+			{ icon = "Interface\\Icons\\INV_Misc_Key_03", title = "Dungeons in Where next", text = "Where next suggests dungeons at your level with quests for you, the ones you've started first. One click plans the prep." },
+			{ icon = "Interface\\Icons\\INV_Misc_Map_01", title = "Questing stays outside", text = "Quests done in a dungeon are no longer stops on your route. They wait under Elsewhere, \"In a run of …\", and their turn-ins come back once they're done." },
+			{ icon = "Interface\\Icons\\INV_Misc_Spyglass_02", title = "Prep that tells it straight", text = "What you pick up inside, the item a boss drops that starts a quest, and what waits on what, said plainly. With every dungeon's way in, from Questie." },
+			{ icon = "Interface\\Icons\\Ability_Hunter_Pathfinding", title = "Know what comes first", text = "A step that waits on an earlier one is dimmed on your maps, and its tooltip says after which. A quest that can't be taken yet is never sent as a pick up." },
+		},
+		note = "Works best with Questie installed. Pick a dungeon from Where next or the Route tab.",
+		changes = {
+			"The route window has a Back to questing button while it plans a dungeon or a class questline.",
+			"An empty chat with no app running says what the app does, with a link to its newest version. The welcome and /sm app link there too.",
+			"A quest done in another zone is listed under that zone, not \"No known spot\".",
+			"A quest started by an item is placed where that item drops, when your map shows it.",
+			"Every WoW Forever dungeon quest was checked against hand-made data: givers and turn-ins that are outside are said there, with their zone.",
 		} },
 }
 

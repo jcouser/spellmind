@@ -125,7 +125,7 @@ test('no news for this version: nothing shows, and the version is noted', () => 
 
 
 test('the welcome: highlights of the versions after the last public one first, then what\'s always there', () => {
-  const vm = newVM({ welcome: true, before: `NS.VERSION = "0.6.6"
+  const vm = newVM({ welcome: true, before: `NS.VERSION = "0.6.6"; NS.Welcome.FRESH_SINCE = "0.6.5"
     table.insert(NS.Welcome.NEWS, { version = "0.6.6", features = { { icon = "x", title = "The way there", text = "Leg by leg." } } })` }).login().advance(7);
   assert.equal(vm.evaluate('SpellmindWelcome.labels[1]:GetText()'), 'New in 0.6.6');
   assert.equal(vm.evaluate('SpellmindWelcome.features[1].title:GetText()'), 'The way there');

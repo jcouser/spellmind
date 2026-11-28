@@ -130,6 +130,25 @@ export const NEWS = Object.freeze([
       "Fixed: a step's line named the same quest once for each of its objectives.",
     ]),
   }),
+  Object.freeze({
+    version: '0.7.0',
+    headline: 'Dungeons, planned properly',
+    tagline: 'Spellmind now knows which of your quests are done in a run, what to pick up before you go, and where every WoW Forever dungeon\'s way in is.',
+    features: Object.freeze([
+      Object.freeze({ title: 'Dungeons in Where next', text: 'Where next suggests dungeons at your level with quests for you, the ones you\'ve started first. One click plans the prep.' }),
+      Object.freeze({ title: 'Questing stays outside', text: 'Quests done in a dungeon are no longer stops on your route. They wait under Elsewhere, "In a run of …", and their turn-ins come back once they\'re done.' }),
+      Object.freeze({ title: 'Prep that tells it straight', text: 'What you pick up inside, the item a boss drops that starts a quest, and what waits on what, said plainly. With every dungeon\'s way in, from Questie.' }),
+      Object.freeze({ title: 'Know what comes first', text: 'A step that waits on an earlier one is dimmed on your maps, and its tooltip says after which. A quest that can\'t be taken yet is never sent as a pick up.' }),
+    ]),
+    note: 'Works best with Questie installed. Pick a dungeon from Where next or the Route tab.',
+    changes: Object.freeze([
+      'The route window has a Back to questing button while it plans a dungeon or a class questline.',
+      'An empty chat with no app running says what the app does, with a link to its newest version. The welcome and /sm app link there too.',
+      'A quest done in another zone is listed under that zone, not "No known spot".',
+      'A quest started by an item is placed where that item drops, when your map shows it.',
+      'Every WoW Forever dungeon quest was checked against hand-made data: givers and turn-ins that are outside are said there, with their zone.',
+    ]),
+  }),
 ]);
 
 const parts = (v) => String(v ?? '').split('.').map((n) => parseInt(n, 10) || 0);

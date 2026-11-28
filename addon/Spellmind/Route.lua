@@ -769,6 +769,46 @@ function RT.StopDone(s)
 	return true
 end
 
+RT.WAIT_ALPHA = 0.45 -- a stop's mark while it waits on an earlier step
+function RT.WaitText(n) return "After step " .. n end
+
+-- The step a stop waits on, or nil (the player, 2026-11-28: This Land Was Their Land's turn-in, next to
+-- them, looked like a stop for now while its pick up was across the zone at step 1): every goal left
+-- in it comes after a goal not done yet in an earlier stop. That stop's number, the latest of them.
+function RT.StopWaits(s, route)
+	route = route or R.route
+	if not s or not route or not route.rules then return nil end
+	local at, stopOf = {}, {}
+	for k, st in ipairs(route.stops or {}) do
+		at[st] = k
+		for _, g in ipairs(st.goals) do stopOf[RT.GoalKey(g)] = st end
+	end
+	local me = at[s]
+	if not me then return nil end
+	local latest, left = nil, false
+	for _, g in ipairs(s.goals) do
+		if not RT.GoalDone(g) and not RT.GoalOff(g) then
+			left = true
+			local key, wait = RT.GoalKey(g), nil
+			for _, r in ipairs(route.rules) do
+				if r[2] == key then
+					local t = stopOf[r[1]]
+					if t and t ~= s and at[t] < me then
+						for _, h in ipairs(t.goals) do
+							if RT.GoalKey(h) == r[1] and not RT.GoalDone(h) and not RT.GoalOff(h) then
+								wait = math.max(wait or 0, at[t])
+							end
+						end
+					end
+				end
+			end
+			if not wait then return nil end
+			latest = math.max(latest or 0, wait)
+		end
+	end
+	return left and latest or nil
+end
+
 -- The quest log: { [id] = { id, title, level } }, read as State does (headers, hidden rows and
 -- tasks aren't quests).
 local function ReadLog()
@@ -3309,6 +3349,7 @@ local function Dot(layer, k, pool)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:SetText("Step " .. self.index)
 		for _, gr in ipairs(RT.Groups(self.stop)) do GameTooltip:AddLine(RT.GroupText(gr), 1, 1, 1, true) end
+		if self.waits then GameTooltip:AddLine(RT.WaitText(self.waits), 0.6, 0.6, 0.6, true) end
 		GameTooltip:Show()
 	end)
 	d:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -3466,7 +3507,10 @@ function RT.DrawMap()
 			d.tex:SetVertexColor(r, g, b)
 			d.num:SetText(tostring(i))
 			if now then d.num:SetTextColor(0.1, 0.05, 0) else d.num:SetTextColor(1, 1, 1) end
-			d.stop, d.index = s, i
+			-- Waiting on an earlier step: dimmed, and its tooltip says which.
+			local waits = not now and RT.StopWaits(s, route) or nil
+			d:SetAlpha(waits and RT.WAIT_ALPHA or 1)
+			d.stop, d.index, d.waits = s, i, waits
 			d:SetFrameLevel(base + (now and 3 or 1))
 			d:Show()
 		end

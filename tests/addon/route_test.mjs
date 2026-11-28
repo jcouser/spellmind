@@ -673,6 +673,36 @@ test('the world map: each step still to do numbered at its spot, its objective\'
   assert.equal(vm.evaluate(`tostring(${M}.dots[1].shown)`), 'false');
 });
 
+test('the world map: a step that waits on an earlier one is dimmed, its tooltip says which (the player, 2026-11-28: This Land Was Their Land\'s turn-in, picked up at step 1)', () => {
+  // Mountaineer's Report gone: Kadrell's stop is only Kobold Candles' turn-in, after the rats.
+  const vm = newVM({ before: ZONE + 'table.remove(STUB.quests, 3)' }).login().advance(9);
+  vm.run(MAP);
+  vm.slash('route');
+  const ks = keys(vm);
+  assert.deepEqual(ks.slice(0, 2), ['do:700', 'turnin:700'], ks.join(' '));
+  vm.run('NS.Route.DrawMap()');
+  const dot = k => vm.json(`(function() for _, d in pairs(NS.Route.marks.dots) do if d.shown and d.index == ${k} then
+    return { alpha = d:GetAlpha(), waits = d.waits } end end end)()`);
+  assert.deepEqual(dot(1), { alpha: 1 }, 'the current step: as bright as ever');
+  assert.deepEqual(dot(2), { alpha: 0.45, waits: 1 }, 'the turn-in waits on the rats');
+  assert.deepEqual(dot(3), { alpha: 1 }, 'Ironband\'s: all of it can be done once there');
+  const tip = vm.json(`(function() local out = {}
+    GameTooltip.SetOwner, GameTooltip.Show = function() end, function() end
+    GameTooltip.SetText = function(_, t) out[#out + 1] = t end
+    GameTooltip.AddLine = function(_, t) out[#out + 1] = t end
+    for _, d in pairs(NS.Route.marks.dots) do if d.shown and d.index == 2 then d.scripts.OnEnter(d) end end
+    return out end)()`);
+  assert.equal(tip[0], 'Step 2');
+  assert.equal(tip[tip.length - 1], 'After step 1', JSON.stringify(tip));
+  // The minimap's next-step pin too.
+  vm.run('NS.RoutePins.Refresh()');
+  assert.deepEqual(vm.json('{ n = NS.RoutePins.points.next.num, waits = NS.RoutePins.points.next.waits, sub = NS.RoutePins.points.next.sub }'),
+    { n: '2', waits: 1, sub: 'After step 1' });
+  // The rats done: nothing waits.
+  vm.run('STUB.objectives[700][1].numFulfilled = 8; STUB.quests[2].complete = true; STUB.FireEvent("QUEST_LOG_UPDATE"); NS.Route.DrawMap()');
+  assert.equal(vm.evaluate('tostring(NS.Route.StopWaits(NS.R.route.stops[2]))'), 'nil');
+});
+
 test('the route on stays on: open again after a /reload and at login; the X turns it off, kept (the player, 2026-11-19)', () => {
   let vm = session();
   vm.slash('route');

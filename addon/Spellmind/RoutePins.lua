@@ -80,6 +80,9 @@ function RP.Refresh()
 				local sx, sy = RT.StopPoint(s)
 				pts.next = { world = RT.World(RT.StopMap(s), sx, sy), text = RT.StopText(s), num = k and tostring(k) or "",
 					color = { 0.62, 0.49, 1 } }
+				-- Waiting on an earlier step: dimmed, and its tooltip says which.
+				local waits = RT.StopWaits and RT.StopWaits(s, R.route) or nil
+				if waits then pts.next.waits, pts.next.sub = waits, RT.WaitText(waits) end
 			end
 			-- The current step's area (the player, 2026-11-20): shown faintly while you're inside it.
 			local st = t.step
@@ -380,6 +383,7 @@ function RP.Update(force)
 		if not out then
 			b2.pt = pts.next
 			b2.dot:SetVertexColor(pts.next.color[1], pts.next.color[2], pts.next.color[3])
+			b2:SetAlpha(pts.next.waits and (ns.Route.WAIT_ALPHA or 0.45) or 1)
 			b2.num:SetText(pts.next.num)
 			b2.num:SetTextColor(1, 1, 1)
 			if b2.num.SetTextScale then b2.num:SetTextScale(0.8) end

@@ -208,6 +208,8 @@ function DG.Index(done)
 	DG.scanning = true
 	local index, i = {}, 1
 	local classIds = {} -- every quest for a class (any), for DG.ClassLines
+	local prevOf = {} -- the quest whose next in chain is this one (QuestieDB's nextQuestInChain), by id
+	local nextOf = type(L.Quest.nextQuestInChain) == "function" and L.Quest.nextQuestInChain or nil
 	local function step()
 		local stop = math.min(#ids, i + DG.SCAN_PER_TICK - 1)
 		for k = i, stop do
@@ -221,10 +223,15 @@ function DG.Index(done)
 			end
 			local okC, cls = pcall(L.Quest.requiredClasses, id)
 			if okC and (tonumber(cls) or 0) > 0 then classIds[#classIds + 1] = id end
+			if nextOf then
+				local okN, nx = pcall(nextOf, id)
+				nx = okN and tonumber(nx)
+				if nx and nx > 0 and nx ~= id and not prevOf[nx] then prevOf[nx] = id end
+			end
 		end
 		i = stop + 1
 		if i > #ids then
-			DG.index, DG.scanning, DG.classIds = index, nil, classIds
+			DG.index, DG.scanning, DG.classIds, DG.prevOf = index, nil, classIds, prevOf
 			if done then pcall(done) end
 		else
 			C_Timer.After(0, step)
@@ -378,6 +385,9 @@ local function Missing(L, id)
 		if not Done(p) then out[#out + 1] = p end
 	end
 	local single = ns.Try(L.Quest.preQuestSingle, id)
+	-- No prerequisite in Questie, but a quest whose next in chain this is (the review, 2026-11-28: The
+	-- Hidden Chamber after The Lost Dwarves, Researching the Corruption after The Corruption Abroad).
+	if (type(single) ~= "table" or #single == 0) and (type(group) ~= "table" or #group == 0) and DG.prevOf and DG.prevOf[id] then single = { DG.prevOf[id] } end
 	if type(single) == "table" and #single > 0 then
 		local anyDone = false
 		for _, p in ipairs(single) do if Done(p) then anyDone = true end end
@@ -406,7 +416,7 @@ local function StepOf(L, id, depth)
 	if depth > 12 then return 1 end
 	local single = ns.Try(L.Quest.preQuestSingle, id)
 	local group = ns.Try(L.Quest.preQuestGroup, id)
-	local pre = (type(single) == "table" and single[1]) or (type(group) == "table" and group[1])
+	local pre = (type(single) == "table" and single[1]) or (type(group) == "table" and group[1]) or (DG.prevOf and DG.prevOf[id])
 	if not pre then return 1 end
 	return 1 + StepOf(L, pre, depth + 1)
 end

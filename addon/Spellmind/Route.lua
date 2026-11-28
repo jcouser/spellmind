@@ -65,6 +65,8 @@ function RT.FollowUps(id)
 				local single, group = Try(Q.Quest.preQuestSingle, q), Try(Q.Quest.preQuestGroup, q)
 				for _, p in ipairs(type(single) == "table" and single or {}) do Add(p, q) end
 				for _, p in ipairs(type(group) == "table" and group or {}) do Add(p, q) end
+				-- No prerequisite listed: the quest whose next in chain it is.
+				if (type(single) ~= "table" or #single == 0) and (type(group) ~= "table" or #group == 0) and DG().prevOf and DG().prevOf[q] then Add(DG().prevOf[q], q) end
 			end
 		end
 		R.routeFollow = rev
@@ -824,6 +826,15 @@ local function ReadLog()
 	return out
 end
 
+-- The game's map marker for a quest in the log on a map: { x, y } (0-100), or nil.
+function RT.MarkerOn(map, id)
+	for _, q in ipairs(map and Try(C_QuestLog.GetQuestsOnMap, map) or {}) do
+		if type(q) == "table" and q.questID == id and type(q.x) == "number" and type(q.y) == "number" then return { x = q.x * 100, y = q.y * 100 } end
+	end
+	return nil
+end
+RT.DOOR_NEAR = 3 -- map percent: a marker this close to a dungeon's way in is the way in
+
 -- The dungeon a quest is done in, by name, or nil (the player, 2026-11-28: the questing route's next
 -- stop was Horrors in the Highland, a quest for a run in Excavation Site: Wetlands): the game's tag
 -- (Dungeon, Raid), else Questie's zone for it being a dungeon the group finder lists.
@@ -845,6 +856,26 @@ function RT.DungeonOf(id)
 	-- Questie's own dungeon table: there from login, WoW Forever's dungeons in it.
 	local qd = DG() and DG().DungeonAt and DG().DungeonAt(area)
 	if qd then return qd.name end
+	-- The game's log heading, when it's a dungeon's name (the review, 2026-11-28: Questie has no zone for
+	-- the quests of WoW Forever's newer dungeons, The Drowned City, Alcaz Prison, Krol'dok Stronghold):
+	-- one in Questie's dungeon table or the group finder's list. Kept, as an area is.
+	local header = ns.Quests and ns.Quests.Header and Try(ns.Quests.Header, id)
+	if type(header) == "string" and header ~= "" and DG() then
+		local heads = ns.db and type(ns.db.runHeaders) == "table" and ns.db.runHeaders or nil
+		if heads and heads[header] then return header end
+		local hd = DG().DungeonNamed and DG().DungeonNamed(header)
+		if hd then return hd.name end
+		local want = DG().Norm(header)
+		for _, d in ipairs(DG().Listed() or {}) do
+			if DG().Norm(d.name) == want then
+				if ns.db then
+					ns.db.runHeaders = type(ns.db.runHeaders) == "table" and ns.db.runHeaders or {}
+					ns.db.runHeaders[header] = true
+				end
+				return d.name
+			end
+		end
+	end
 	local function Keep(name)
 		if ns.db and area and area > 0 and aname and not (DG() and DG().MapForArea(area)) then
 			ns.db.runAreas = type(ns.db.runAreas) == "table" and ns.db.runAreas or {}
@@ -1126,13 +1157,32 @@ function RT.Build()
 					-- The game's marker, unless Questie says who takes it back is in another zone (the player,
 					-- 2026-11-27: For Further Study, to Historian Karnik in Ironforge, had its marker on the Wetlands
 					-- map, at Ironforge's spot under the mountains at its edge: step 1, 953 yd over them).
-					local away = fin and fin.zone and tonumber(fin.zone) ~= tonumber(here.area)
-					-- Not for a dungeon's quest (the player, 2026-11-28: Songblade Search's marker was Excavation Site:
-					-- Wetlands' way in, its taker unknown to Questie): the game marks the way in for one taken back inside.
-					local spot = not away and not dungeon and GameSpot(id) or nil
-					if spot then Place("turnin", id, title, spot, fin and fin.name)
-					elseif dungeon and not away then InRun("turn in " .. title)
-					elseif not Detour(id, title, fin) then Elsewhere(fin and AreaName(fin.zone), "turnin", id, title, fin and fin.name) end
+					-- A taker Questie has in a dungeon is in it, not away.
+					local finIn = fin and fin.zone and DG().DungeonAt and DG().DungeonAt(fin.zone)
+					local away = fin and fin.zone and not finIn and tonumber(fin.zone) ~= tonumber(here.area)
+					if dungeon and not away then
+						-- A dungeon's quest (the player, 2026-11-28: Songblade Search's marker was Excavation Site:
+						-- Wetlands' way in, its taker unknown to Questie): the game marks the way in for one taken back
+						-- inside, and the taker's spot for one taken back outside (the review: The Secret Prison, Alcaz
+						-- Prison's, taken back outside, its taker unknown to Questie). Looked for on this map, then on
+						-- the way in's.
+						local door = RT.Entrance(dungeon)
+						local mk, mkMap = GameSpot(id), here.map
+						if not mk and door and door.map ~= here.map then mk, mkMap = RT.MarkerOn(door.map, id), door.map end
+						local atDoor = mk and door and door.map == mkMap and math.abs(mk.x - door.x) <= RT.DOOR_NEAR and math.abs(mk.y - door.y) <= RT.DOOR_NEAR
+						if mk and not atDoor then
+							Place("turnin", id, title, { x = mk.x, y = mk.y, map = mkMap ~= here.map and mkMap or nil, zoneName = mkMap ~= here.map and door and door.zoneName or nil }, fin and fin.name)
+						elseif atDoor or finIn or (fin and not fin.zone) then
+							InRun("turn in " .. title)
+						else
+							Elsewhere(nil, "turnin", id, title, fin and fin.name)
+						end
+					else
+						-- The game's marker, unless Questie says who takes it back is in another zone.
+						local spot = not away and GameSpot(id) or nil
+						if spot then Place("turnin", id, title, spot, fin and fin.name)
+						elseif not Detour(id, title, fin) then Elsewhere(fin and AreaName(fin.zone), "turnin", id, title, fin and fin.name) end
+					end
 				elseif fin and not Detour(id, title, fin) then Elsewhere(AreaName(fin.zone), "turnin", id, title, fin.name) end
 			end
 		end
@@ -2026,7 +2076,7 @@ function RT.GoalText(g)
 		return "Loot " .. ns.Escape(g.startItem) .. (g.startFrom and (" from " .. ns.Escape(g.startFrom)) or "")
 			.. " to start " .. RT.LevelTag(g.level) .. ns.Escape(g.title)
 	end
-	if g.kind == "pickup" then return "Pick up " .. RT.LevelTag(g.level) .. ns.Escape(g.title) .. (g.later and " |cff888888(for later)|r" or "") end
+	if g.kind == "pickup" then return "Pick up " .. RT.LevelTag(g.level) .. ns.Escape(g.title) .. (g.fromName and (" from " .. ns.Escape(g.fromName)) or "") .. (g.later and " |cff888888(for later)|r" or "") end
 	if g.kind == "turnin" then return "Turn in " .. ns.Escape(g.title) .. (g.to and (" to " .. ns.Escape(g.to)) or "") end
 	local left = ns.Quests and ns.Quests.Left and ns.Quests.Left({ obj = ns.State and ns.State.Objectives and ns.State.Objectives(g.q) }) or nil
 	if g.buy and g.sub then
@@ -4067,6 +4117,30 @@ local function Path(from, to)
 	return nil
 end
 
+-- An area's name, or nil.
+local function AreaNameOf(area)
+	local M = rawget(_G, "C_Map")
+	local n = area and M and type(M.GetAreaInfo) == "function" and Try(M.GetAreaInfo, area) or nil
+	return type(n) == "string" and n ~= "" and n or nil
+end
+-- Who gives a quest and the zone Questie has them in, though it may have no spot for them: { name,
+-- zone } (zone nil when it says none), or nil when it names no giver.
+function RT.GiverZone(Q, id)
+	local by = Try(Q.Quest.startedBy, id)
+	if type(by) ~= "table" then return nil end
+	for k, kind in ipairs({ "Npc", "Object" }) do
+		local T = Q[kind]
+		for _, who in ipairs(type(by[k]) == "table" and by[k] or {}) do
+			local name = T and Try(T.name, who)
+			if type(name) == "string" and name ~= "" then
+				local z = T and tonumber((Try(T.zoneID, who)))
+				return { name = name, zone = z and z > 0 and z or nil }
+			end
+		end
+	end
+	return nil
+end
+
 -- Shared by the dungeon prep and the class questlines (the player, 2026-11-20): quests placed step by
 -- step (picked up unless in the log, their objectives, their turn-in), then grouped and ordered across
 -- zones by the time to get there.
@@ -4094,14 +4168,23 @@ local function QuestPlacer(route, Q, here, log)
 				if s then
 					route.starts = route.starts or {}
 					table.insert(route.starts, { q = id, title = title, item = s.item, from = s.from, where = s.where })
-				-- The dungeon's own quest, its giver nowhere outside (the player, 2026-11-28: Fallen in the Fen and
-				-- Heartwoven, from NPCs inside Excavation Site: Wetlands, were "No known spot"): picked up in the run.
-				elseif P.runArea and tonumber((Try(Q.Quest.zoneOrSort, id))) == P.runArea then
-					route.inRun = route.inRun or {}
-					table.insert(route.inRun, { q = id, title = title })
 				else
-					route.elsewhere[""] = route.elsewhere[""] or {}
-					table.insert(route.elsewhere[""], { kind = "pickup", q = id, title = title })
+					-- Who gives it, where Questie has no spot for them: their zone, when it says (the review,
+					-- 2026-11-28: Earthseer Farsen, Old Ironforge Incursion's giver, in Dun Morogh).
+					local gz = RT.GiverZone(Q, id)
+					local outdoor = gz and gz.zone and gz.zone ~= P.runArea and not (DG().DungeonAt and DG().DungeonAt(gz.zone)) and AreaNameOf(gz.zone)
+					if outdoor then
+						route.elsewhere[outdoor] = route.elsewhere[outdoor] or {}
+						table.insert(route.elsewhere[outdoor], { kind = "pickup", q = id, title = title, fromName = gz.name })
+					-- The dungeon's own quest, its giver in no zone outside (the player, 2026-11-28: Fallen in the Fen and
+					-- Heartwoven, from NPCs inside Excavation Site: Wetlands, were "No known spot"): picked up in the run.
+					elseif P.runArea and tonumber((Try(Q.Quest.zoneOrSort, id))) == P.runArea then
+						route.inRun = route.inRun or {}
+						table.insert(route.inRun, { q = id, title = title })
+					else
+						route.elsewhere[""] = route.elsewhere[""] or {}
+						table.insert(route.elsewhere[""], { kind = "pickup", q = id, title = title })
+					end
 				end
 				return false
 			end

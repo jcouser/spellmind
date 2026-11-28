@@ -64,11 +64,17 @@ test('questing: a dungeon quest in the log isn\'t a stop out here; it\'s said un
   vm.run('STUB.objectives[700][1].numFulfilled = 8; STUB.quests[4].complete = true');
   assert.ok(keys(vm).join(' ').includes('turnin:700'), keys(vm).join(' '));
   // Who takes it back unknown to Questie, the game's marker at the way in (the player, 2026-11-28:
-  // Songblade Search's turn-in was a stop at Excavation Site: Wetlands' entrance): not a stop.
-  vm.run('STUB.qdb.quests[700].ender = nil; STUB.questsOnMap = { [1432] = { { questID = 700, x = 0.30, y = 0.30 } } }');
+  // Songblade Search's turn-in was a stop at Excavation Site: Wetlands' entrance): not a stop. Looked for
+  // on the way in's map (The Deadmines', in Westfall), from Loch Modan.
+  vm.run('STUB.qdb.quests[700].ender = nil; STUB.questsOnMap = { [1436] = { { questID = 700, x = 0.427, y = 0.719 } } }');
   assert.ok(!keys(vm).join(' ').includes(':700'), keys(vm).join(' '));
   const after = vm.json('NS.Route.AwayLines(NS.R.route)').join('\n').replace(/\|c[0-9a-f]{8}|\|r/g, '');
   assert.match(after, /In a run of The Deadmines: turn in Kobold Candles/, after);
+  // The marker away from the way in (the review: The Secret Prison, taken back outside, its taker
+  // unknown to Questie): a stop there.
+  vm.run('STUB.questsOnMap = { [1436] = { { questID = 700, x = 0.20, y = 0.30 } } }');
+  const st = vm.json(`(function() for _, s in ipairs(NS.Route.Build().stops) do if s.key == "turnin:700" then return { map = s.map, x = s.x, y = s.y } end end end)()`);
+  assert.deepEqual(st, { map: 1436, x: 20, y: 30 });
 });
 
 test('questing: no game tag (WoW Forever\'s quests have none), the group finder\'s list in only later: the route sorts it out then, and keeps the dungeon for the next login (the player, 2026-11-28)', () => {
@@ -87,11 +93,10 @@ test('questing: no game tag (WoW Forever\'s quests have none), the group finder\
   vm.advance(5);
   const ks = vm.json('(function() local t = {} for _, s in ipairs(NS.R.route.stops) do t[#t + 1] = s.key end return t end)()').join(' ');
   assert.ok(!ks.includes(':700'), `rebuilt without it: ${ks}`);
-  assert.equal(vm.evaluate('SpellmindDB.runAreas[1581]'), 'The Deadmines', 'kept');
+  assert.equal(vm.evaluate('tostring(SpellmindDB.runHeaders["The Deadmines"])'), 'true', 'kept, by its log heading');
   // The next login, the list empty again: still known.
-  const db = vm.json('SpellmindDB.runAreas');
   const vm2 = newVM({ before: setup + `
-    SpellmindDB = SpellmindDB or {}; SpellmindDB.runAreas = { [1581] = "${db['1581'] || db[1581]}" }` }).login().advance(9);
+    SpellmindDB = SpellmindDB or {}; SpellmindDB.runHeaders = { ["The Deadmines"] = true }` }).login().advance(9);
   assert.ok(!keys(vm2).join(' ').includes(':700'), keys(vm2).join(' '));
 });
 
@@ -111,6 +116,38 @@ test('questing: Questie\'s dungeon table says a quest is a dungeon\'s, from logi
   const away = vm.json('NS.Route.AwayLines(NS.R.route)').join('\n').replace(/\|c[0-9a-f]{8}|\|r/g, '');
   assert.match(away, /In a run of The Deadmines: Kobold Candles/, 'by its other area too');
   assert.equal(vm.evaluate('NS.Dungeons.AreaOf("Deadmines")'), '1581');
+});
+
+test('questing: a dungeon quest Questie has no zone for, under the dungeon\'s log heading, is in a run (the review, 2026-11-28: The Drowned City\'s, Alcaz Prison\'s)', () => {
+  const vm = newVM({ before: ZONE + QDUNGEONS + `
+    STUB.qdb.quests[700].zone = nil
+    STUB.quests = { { title = "Loch Modan", isHeader = true }, STUB.quests[3], { title = "The Deadmines", isHeader = true }, STUB.quests[2] }
+    STUB.questsOnMap = { [1432] = { { questID = 700, x = 0.30, y = 0.30 } } }` }).login().advance(9);
+  assert.ok(!keys(vm).join(' ').includes(':700'), keys(vm).join(' '));
+  assert.equal(vm.evaluate('NS.Route.DungeonOf(700)'), 'The Deadmines');
+  assert.equal(vm.evaluate('tostring(NS.Route.DungeonOf(701))'), 'nil', 'under Loch Modan: not a dungeon\'s');
+});
+
+test('dungeon prep: a giver Questie has in a zone outside but with no spot is under that zone, not "Pick up in the run" (the review, 2026-11-28: Earthseer Farsen, in Dun Morogh)', () => {
+  const vm = newVM({ before: ZONE + PREP + `
+    STUB.qdb.npcs[850] = { name = "Earthseer Farsen", zone = 40, spawns = {} }
+    STUB.qdb.quests[1001].npc = 850` }).login().advance(9);
+  vm.run('NS.Route.SetMode("dungeon", "The Deadmines")');
+  const west = vm.json('(function() local t = {} for _, g in ipairs(NS.R.route.elsewhere.Westfall or {}) do t[#t + 1] = NS.Route.GoalText(g) end return t end)()')
+    .map(l => l.replace(/\|c[0-9a-f]{8}|\|r/g, ''));
+  assert.ok(west.some(l => /^Pick up .*Red Silk Bandanas from Earthseer Farsen$/.test(l)), JSON.stringify(west));
+  assert.equal(vm.evaluate('tostring(NS.R.route.inRun)'), 'nil');
+});
+
+test('a chain step with no prerequisite in Questie, but the quest before it names it as next: after it (the review, 2026-11-28: The Hidden Chamber after The Lost Dwarves)', () => {
+  const vm = newVM({ before: ZONE + `
+    STUB.qdb.quests[703].single = nil
+    STUB.qdb.quests[702].next = 703
+    LibQuestieDB.Quest.nextQuestInChain = function(id) local q = STUB.qdb.quests[id]; return q and q.next end` }).login().advance(9);
+  vm.run('NS.Dungeons.Index()');
+  vm.advance(1);
+  assert.deepEqual(vm.json('NS.Dungeons.Missing(703)'), [702]);
+  assert.deepEqual(vm.json('NS.Route.FollowUps(702)'), [703]);
 });
 
 test('dungeon prep: the way in from Questie\'s dungeon table when Spellmind\'s own has none', () => {

@@ -71,6 +71,38 @@ test('questing: a dungeon quest in the log isn\'t a stop out here; it\'s said un
   assert.match(after, /In a run of The Deadmines: turn in Kobold Candles/, after);
 });
 
+test('questing: no game tag (WoW Forever\'s quests have none), the group finder\'s list in only later: the route sorts it out then, and keeps the dungeon for the next login (the player, 2026-11-28)', () => {
+  const setup = ZONE + `
+    STUB.qdb.quests[700].zone = 1581
+    STUB.quests = { { title = "Loch Modan", isHeader = true }, STUB.quests[3], { title = "The Deadmines", isHeader = true }, STUB.quests[2] }
+    STUB.questsOnMap = { [1432] = { { questID = 700, x = 0.30, y = 0.30 } } }
+    STUB.lfg = {}
+    STUB.UseLFG()`;
+  const vm = newVM({ before: setup }).login().advance(9);
+  assert.ok(keys(vm).join(' ').includes('do:700'), 'nothing says it\'s a dungeon\'s yet: at the game\'s marker, as before');
+  // The list comes in: the route is rebuilt by itself, without the dungeon's quest.
+  vm.run('STUB.lfg = { { 1, "The Deadmines", 17, 26 } }; NS.Dungeons.listed = nil');
+  vm.slash('route');
+  vm.run('NS.Dungeons.Listed()');
+  vm.advance(5);
+  const ks = vm.json('(function() local t = {} for _, s in ipairs(NS.R.route.stops) do t[#t + 1] = s.key end return t end)()').join(' ');
+  assert.ok(!ks.includes(':700'), `rebuilt without it: ${ks}`);
+  assert.equal(vm.evaluate('SpellmindDB.runAreas[1581]'), 'The Deadmines', 'kept');
+  // The next login, the list empty again: still known.
+  const db = vm.json('SpellmindDB.runAreas');
+  const vm2 = newVM({ before: setup + `
+    SpellmindDB = SpellmindDB or {}; SpellmindDB.runAreas = { [1581] = "${db['1581'] || db[1581]}" }` }).login().advance(9);
+  assert.ok(!keys(vm2).join(' ').includes(':700'), keys(vm2).join(' '));
+});
+
+test('questing: an outdoor zone is never kept as a dungeon\'s, though a quest there is tagged Dungeon', () => {
+  const vm = newVM({ before: ZONE + `
+    STUB.qdb.quests[701].zone = 40
+    C_QuestLog.GetQuestTagInfo = function(id) if id == 701 then return { tagID = 81, tagName = "Dungeon" } end end` }).login().advance(9);
+  assert.equal(vm.evaluate('NS.Route.DungeonOf(701)'), 'Westfall', 'said as its zone');
+  assert.equal(vm.evaluate('tostring(SpellmindDB.runAreas and SpellmindDB.runAreas[40])'), 'nil', 'Westfall has a map: not kept');
+});
+
 test('questing: a quest that isn\'t a dungeon\'s, its taker unknown to Questie, is still turned in at the game\'s marker', () => {
   const vm = newVM({ before: ZONE + `
     STUB.qdb.quests[701].ender = nil

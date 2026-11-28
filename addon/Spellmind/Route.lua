@@ -837,14 +837,26 @@ function RT.DungeonOf(id)
 	local M = rawget(_G, "C_Map")
 	local aname = area and area > 0 and M and type(M.GetAreaInfo) == "function" and Try(M.GetAreaInfo, area) or nil
 	aname = type(aname) == "string" and aname ~= "" and aname or nil
+	-- A dungeon's area, once known, is kept (the player, 2026-11-28: after a /reload Horrors in the Highland
+	-- was a stop again: the game's tag and the group finder's list can come in only later): an area with
+	-- no zone map of its own, so an outdoor zone is never taken for one.
+	local kept = ns.db and type(ns.db.runAreas) == "table" and area and ns.db.runAreas[area]
+	if type(kept) == "string" then return kept end
+	local function Keep(name)
+		if ns.db and area and area > 0 and aname and not (DG() and DG().MapForArea(area)) then
+			ns.db.runAreas = type(ns.db.runAreas) == "table" and ns.db.runAreas or {}
+			ns.db.runAreas[area] = name
+		end
+		return name
+	end
 	if tagged then
 		local header = ns.Quests and ns.Quests.Header and Try(ns.Quests.Header, id)
-		return aname or (type(header) == "string" and header ~= "" and header) or "a dungeon"
+		return Keep(aname or (type(header) == "string" and header ~= "" and header) or "a dungeon")
 	end
 	if aname and DG() then
 		local want = DG().Norm(aname)
 		for _, d in ipairs(DG().Listed() or {}) do
-			if DG().Norm(d.name) == want then return d.name end
+			if DG().Norm(d.name) == want then return Keep(d.name) end
 		end
 	end
 	return nil

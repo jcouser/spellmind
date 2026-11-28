@@ -87,7 +87,11 @@ function DG.Listed()
 			end
 		end
 	end
-	if #out > 0 then DG.listed = out end
+	if #out > 0 then
+		DG.listed = out
+		-- In now (it can be empty for a while after a login): the route sorts its dungeon quests out again.
+		if ns.Route and ns.Route.Dirty then pcall(ns.Route.Dirty) end
+	end
 	return out
 end
 

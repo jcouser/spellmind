@@ -1911,7 +1911,9 @@ function RT.DungeonPicks()
 		local ok, qs = pcall(D.Quests, name)
 		if not ok or not qs or (qs.total or 0) == 0 then return end
 		local now = 0
-		for _, q in ipairs(qs.pickup or {}) do if not q.after and not q.at then now = now + 1 end end
+		-- Only those whose giver has a spot (the player, 2026-11-28: Excavation Site: Wetlands said "2 to pick
+		-- up", Fallen in the Fen from an NPC inside and Lost Relic Carry from an item a boss drops).
+		for _, q in ipairs(qs.pickup or {}) do if not q.after and not q.at and q.spot then now = now + 1 end end
 		local log = #(qs.log or {})
 		if log + now == 0 then return end
 		out[#out + 1] = { name = name, range = D.Range(low, high), log = log, now = now }
@@ -4222,8 +4224,20 @@ function RT.BuildPrep(name)
 			Quest(id, q.title or ("quest " .. id), true)
 		end
 	end
-	-- The way in.
+	-- The way in: known, else the game's marker for one of its quests in the log, which it puts at the way
+	-- in (the player, 2026-11-28: Excavation Site: Wetlands, WoW Forever's, had no way in known, and the
+	-- prep was "Nothing left here").
 	local door = RT.Entrance(name)
+	if not door and here.map then
+		for _, mq in ipairs(Try(C_QuestLog.GetQuestsOnMap, here.map) or {}) do
+			local id = type(mq) == "table" and mq.questID
+			if not door and id and log[id] and type(mq.x) == "number" and type(mq.y) == "number" then
+				for _, d in ipairs(dungeonIds) do
+					if d == id then door = { map = here.map, x = mq.x * 100, y = mq.y * 100, zoneName = here.zone, marker = true } end
+				end
+			end
+		end
+	end
 	if door then
 		local spot = door.map == here.map and { x = door.x, y = door.y } or door
 		raw[#raw + 1] = { x = spot.x, y = spot.y, map = spot.map, zoneName = spot.zoneName,

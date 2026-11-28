@@ -1147,6 +1147,27 @@ test('dungeon prep (the player, 2026-11-19): its quests, the questline that open
   assert.match(door.text, /In Westfall:.*Enter The Deadmines/);
 });
 
+test('dungeon prep: no way in known, the game\'s marker for its quest in the log is the way in (the player, 2026-11-28: Excavation Site: Wetlands\' prep was "Nothing left here")', () => {
+  const vm = newVM({ before: ZONE + PREP + `
+    table.insert(STUB.quests, { title = "The Deadmines", isHeader = true })
+    table.insert(STUB.quests, { title = "Red Silk Bandanas", questID = 1001, level = 17 })
+    STUB.questsOnMap = { [1432] = { { questID = 1001, x = 0.62, y = 0.33 } } }` }).login().advance(9);
+  vm.run('NS.Route.ENTRANCES = {}; NS.Route.SetMode("dungeon", "The Deadmines")');
+  const door = vm.json(`(function() for _, s in ipairs(NS.R.route.stops) do if s.key == "enter:0" then return { map = s.map, x = s.x, y = s.y, text = NS.Route.StopText(s) } end end end)()`);
+  assert.ok(door, vm.evaluate('NS.State.JSON.encode(NS.R.route.stops)'));
+  assert.ok(Math.abs(door.x - 62) < 0.01 && Math.abs(door.y - 33) < 0.01, JSON.stringify(door));
+  assert.match(door.text.replace(/\|c[0-9a-f]{8}|\|r/g, ''), /Enter The Deadmines \(around 62, 33 in Loch Modan\)/);
+});
+
+test('Where next: a dungeon quest whose giver has no spot isn\'t counted to pick up (the player, 2026-11-28: Excavation Site: Wetlands said "2 to pick up", both from inside)', () => {
+  const vm = newVM({ before: ZONE + PREP + `
+    STUB.lfg = { { 1, "The Deadmines", 17, 26 } }
+    STUB.UseLFG()` }).login().advance(9);
+  vm.run(ITEM_START(1581));
+  assert.deepEqual(vm.json('NS.Route.DungeonPicks()'), [{ name: 'The Deadmines', range: '17–26', log: 0, now: 1 }],
+    'Red Silk Bandanas only: The Defias Brotherhood starts from an item dropped inside');
+});
+
 // The Defias Brotherhood (1003) started by an item, Defias Orders (8800), that Mr. Smite (840) drops,
 // as Lost Relic Carry starts from a Titan Relic (the player, 2026-11-28).
 const ITEM_START = where => `

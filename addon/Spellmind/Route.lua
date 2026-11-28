@@ -842,6 +842,9 @@ function RT.DungeonOf(id)
 	-- no zone map of its own, so an outdoor zone is never taken for one.
 	local kept = ns.db and type(ns.db.runAreas) == "table" and area and ns.db.runAreas[area]
 	if type(kept) == "string" then return kept end
+	-- Questie's own dungeon table: there from login, WoW Forever's dungeons in it.
+	local qd = DG() and DG().DungeonAt and DG().DungeonAt(area)
+	if qd then return qd.name end
 	local function Keep(name)
 		if ns.db and area and area > 0 and aname and not (DG() and DG().MapForArea(area)) then
 			ns.db.runAreas = type(ns.db.runAreas) == "table" and ns.db.runAreas or {}
@@ -3836,6 +3839,22 @@ function RT.Entrance(name)
 	local key = DG().Norm(name)
 	local mine = ns.db and type(ns.db.routeEntrances) == "table" and ns.db.routeEntrances[key]
 	if type(mine) == "table" and mine.map then return { map = mine.map, x = mine.x, y = mine.y, zoneName = mine.zone, learned = true } end
+	-- Questie's dungeon table (the player, 2026-11-28: WoW Forever's dungeons aren't in Spellmind's): the
+	-- way in on the player's own map when it has one there, else the first.
+	local qd = DG().DungeonNamed and DG().DungeonNamed(name)
+	if qd and #qd.doors > 0 then
+		local here = RT.Here()
+		local pick
+		for _, d in ipairs(qd.doors) do
+			local map = DG().MapForArea(d.zone)
+			if map and (not pick or (here and map == here.map)) then pick = { map = map, x = d.x, y = d.y, zone = d.zone } end
+		end
+		if pick then
+			local M = rawget(_G, "C_Map")
+			local zn = M and type(M.GetAreaInfo) == "function" and Try(M.GetAreaInfo, pick.zone) or nil
+			return { map = pick.map, x = pick.x, y = pick.y, zoneName = type(zn) == "string" and zn or nil }
+		end
+	end
 	for n, e in pairs(RT.ENTRANCES) do
 		if DG().Norm(n) == key then
 			local map = DG().MapNamed(e[1])

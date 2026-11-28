@@ -138,6 +138,48 @@ local function DB()
 end
 DG.HasDB = function() return DB() ~= nil end
 
+-- QuestieDB's dungeon table, from its public support data (Support.Get("ZoneDB").private.dungeons;
+-- the player, 2026-11-28: the game's quest tags and the group finder's list miss WoW Forever's
+-- dungeons, or come in late): by area ID, every alternative area ID too, { area, name, parent (the
+-- zone it's in), doors = { { zone, x, y } } }. nil without it.
+function DG.QuestieDungeons()
+	if DG.qdungeons then return DG.qdungeons end
+	local L = DB()
+	local S = L and type(L.Support) == "table" and type(L.Support.Get) == "function" and ns.Try(L.Support.Get, "ZoneDB") or nil
+	local t = type(S) == "table" and type(S.private) == "table" and S.private.dungeons or nil
+	if type(t) ~= "table" then return nil end
+	local out = {}
+	for area, e in pairs(t) do
+		area = tonumber(area)
+		if area and type(e) == "table" and type(e[1]) == "string" and e[1] ~= "" then
+			local d = { area = area, name = e[1], parent = tonumber(e[3]), doors = {} }
+			for _, l in ipairs(type(e[4]) == "table" and e[4] or {}) do
+				local z, x, y = type(l) == "table" and tonumber(l[1]), type(l) == "table" and tonumber(l[2]), type(l) == "table" and tonumber(l[3])
+				if z and x and y then d.doors[#d.doors + 1] = { zone = z, x = x, y = y } end
+			end
+			out[area] = d
+			for _, a in ipairs(type(e[2]) == "table" and e[2] or {}) do
+				if tonumber(a) and not out[tonumber(a)] then out[tonumber(a)] = d end
+			end
+		end
+	end
+	DG.qdungeons = out
+	return out
+end
+-- The dungeon an area is (or is part of), or nil.
+function DG.DungeonAt(area)
+	local t = DG.QuestieDungeons()
+	return t and tonumber(area) and t[tonumber(area)] or nil
+end
+-- A dungeon by its name, or nil.
+function DG.DungeonNamed(name)
+	local t = DG.QuestieDungeons()
+	if not t then return nil end
+	local want = DG.Norm(name)
+	for _, d in pairs(t) do if DG.Norm(d.name) == want then return d end end
+	return nil
+end
+
 -- "The Hall of Thanes" and "Hall of Thanes" are one dungeon.
 function DG.Norm(name)
 	return tostring(name or ""):lower():gsub("^the%s+", ""):gsub("[^%w]", "")
@@ -219,6 +261,8 @@ function DG.FindArea(name)
 			end
 		end
 	end
+	local qd = DG.DungeonNamed(name)
+	if qd then return qd.area end
 	local zones = type(L.Enum) == "table" and L.Enum.zoneIDs
 	if type(zones) ~= "table" then return nil end
 	for key, id in pairs(zones) do

@@ -95,6 +95,32 @@ test('questing: no game tag (WoW Forever\'s quests have none), the group finder\
   assert.ok(!keys(vm2).join(' ').includes(':700'), keys(vm2).join(' '));
 });
 
+// QuestieDB's dungeon table (its support data): The Deadmines (area 1581, with 1582 part of it), in
+// Westfall (40), its way in at (42.6, 71.8).
+const QDUNGEONS = `
+  LibQuestieDB.Support.Get = function(name)
+    if name == "ZoneDB" then return { private = { dungeons = { [1581] = { "The Deadmines", { 1582 }, 40, { { 40, 42.6, 71.8 } } } } } } end
+  end`;
+
+test('questing: Questie\'s dungeon table says a quest is a dungeon\'s, from login, with no game tag or group finder list (the player, 2026-11-28)', () => {
+  const vm = newVM({ before: ZONE + QDUNGEONS + `
+    STUB.qdb.quests[700].zone = 1582
+    STUB.quests = { { title = "Loch Modan", isHeader = true }, STUB.quests[3], { title = "The Deadmines", isHeader = true }, STUB.quests[2] }
+    STUB.questsOnMap = { [1432] = { { questID = 700, x = 0.30, y = 0.30 } } }` }).login().advance(9);
+  assert.ok(!keys(vm).join(' ').includes(':700'), keys(vm).join(' '));
+  const away = vm.json('NS.Route.AwayLines(NS.R.route)').join('\n').replace(/\|c[0-9a-f]{8}|\|r/g, '');
+  assert.match(away, /In a run of The Deadmines: Kobold Candles/, 'by its other area too');
+  assert.equal(vm.evaluate('NS.Dungeons.AreaOf("Deadmines")'), '1581');
+});
+
+test('dungeon prep: the way in from Questie\'s dungeon table when Spellmind\'s own has none', () => {
+  const vm = newVM({ before: ZONE + PREP + QDUNGEONS }).login().advance(9);
+  vm.run('NS.Route.ENTRANCES = {}; NS.Route.SetMode("dungeon", "The Deadmines")');
+  const door = vm.json(`(function() for _, s in ipairs(NS.R.route.stops) do if s.key == "enter:0" then return { map = s.map, x = s.x, y = s.y, text = NS.Route.StopText(s) } end end end)()`);
+  assert.deepEqual([door.map, door.x, door.y], [1436, 42.6, 71.8]);
+  assert.match(door.text.replace(/\|c[0-9a-f]{8}|\|r/g, ''), /Enter The Deadmines \(around 43, 72 in Westfall\)/);
+});
+
 test('questing: an outdoor zone is never kept as a dungeon\'s, though a quest there is tagged Dungeon', () => {
   const vm = newVM({ before: ZONE + `
     STUB.qdb.quests[701].zone = 40

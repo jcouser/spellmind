@@ -1049,12 +1049,15 @@ function RT.Build()
 		local title = q.title or ("quest " .. id)
 		local qlevel = (Q and tonumber((Try(Q.Quest.questLevel, id)))) or q.level or level
 		-- Above the level: for later, unless it's done and only the turn-in is left (free XP at any level).
-		local run = not Complete(id) and RT.DungeonOf(id)
-		if run then
-			-- Done in a run, not out here: said under Elsewhere, its turn-in on the route once it's complete.
+		local dungeon = RT.DungeonOf(id)
+		local function InRun(what)
 			route.runs = route.runs or {}
-			if not route.runs[run] then route.runs[run] = {}; route.runOrder = route.runOrder or {}; table.insert(route.runOrder, run) end
-			table.insert(route.runs[run], { q = id, title = title })
+			if not route.runs[dungeon] then route.runs[dungeon] = {}; route.runOrder = route.runOrder or {}; table.insert(route.runOrder, dungeon) end
+			table.insert(route.runs[dungeon], { q = id, title = what })
+		end
+		if dungeon and not Complete(id) then
+			-- Done in a run, not out here: said under Elsewhere, its turn-in on the route once it's complete.
+			InRun(title)
 		elseif qlevel > level + RT.Above(true) and not Complete(id) then
 			route.later[#route.later + 1] = title
 		else
@@ -1100,8 +1103,11 @@ function RT.Build()
 					-- 2026-11-27: For Further Study, to Historian Karnik in Ironforge, had its marker on the Wetlands
 					-- map, at Ironforge's spot under the mountains at its edge: step 1, 953 yd over them).
 					local away = fin and fin.zone and tonumber(fin.zone) ~= tonumber(here.area)
-					local spot = not away and GameSpot(id) or nil
+					-- Not for a dungeon's quest (the player, 2026-11-28: Songblade Search's marker was Excavation Site:
+					-- Wetlands' way in, its taker unknown to Questie): the game marks the way in for one taken back inside.
+					local spot = not away and not dungeon and GameSpot(id) or nil
 					if spot then Place("turnin", id, title, spot, fin and fin.name)
+					elseif dungeon and not away then InRun("turn in " .. title)
 					elseif not Detour(id, title, fin) then Elsewhere(fin and AreaName(fin.zone), "turnin", id, title, fin and fin.name) end
 				elseif fin and not Detour(id, title, fin) then Elsewhere(AreaName(fin.zone), "turnin", id, title, fin.name) end
 			end

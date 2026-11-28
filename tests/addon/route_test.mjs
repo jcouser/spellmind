@@ -63,6 +63,19 @@ test('questing: a dungeon quest in the log isn\'t a stop out here; it\'s said un
   // Done in the run: its turn-in is a stop again.
   vm.run('STUB.objectives[700][1].numFulfilled = 8; STUB.quests[4].complete = true');
   assert.ok(keys(vm).join(' ').includes('turnin:700'), keys(vm).join(' '));
+  // Who takes it back unknown to Questie, the game's marker at the way in (the player, 2026-11-28:
+  // Songblade Search's turn-in was a stop at Excavation Site: Wetlands' entrance): not a stop.
+  vm.run('STUB.qdb.quests[700].ender = nil; STUB.questsOnMap = { [1432] = { { questID = 700, x = 0.30, y = 0.30 } } }');
+  assert.ok(!keys(vm).join(' ').includes(':700'), keys(vm).join(' '));
+  const after = vm.json('NS.Route.AwayLines(NS.R.route)').join('\n').replace(/\|c[0-9a-f]{8}|\|r/g, '');
+  assert.match(after, /In a run of The Deadmines: turn in Kobold Candles/, after);
+});
+
+test('questing: a quest that isn\'t a dungeon\'s, its taker unknown to Questie, is still turned in at the game\'s marker', () => {
+  const vm = newVM({ before: ZONE + `
+    STUB.qdb.quests[701].ender = nil
+    STUB.questsOnMap = { [1432] = { { questID = 701, x = 0.30, y = 0.30 } } }` }).login().advance(9);
+  assert.ok(keys(vm).join(' ').includes('turnin:701'), keys(vm).join(' '));
 });
 
 test('the order: 2-opt keeps a rule even where breaking it would be shorter', () => {

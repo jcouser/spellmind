@@ -1147,6 +1147,17 @@ test('dungeon prep (the player, 2026-11-19): its quests, the questline that open
   assert.match(door.text, /In Westfall:.*Enter The Deadmines/);
 });
 
+test('dungeon prep: a dungeon\'s quest given inside is "Pick up in the run", not "No known spot" (the player, 2026-11-28: Fallen in the Fen, Heartwoven)', () => {
+  const vm = newVM({ before: ZONE + PREP + `
+    STUB.qdb.quests[1001].npc = nil` }).login().advance(9);
+  vm.run('NS.Route.SetMode("dungeon", "The Deadmines")');
+  const ks = keys(vm).join(' ');
+  assert.ok(!ks.includes('pickup:1001'), ks);
+  const away = vm.json('NS.Route.AwayLines(NS.R.route)').join('\n').replace(/\|c[0-9a-f]{8}|\|r/g, '');
+  assert.match(away, /Pick up in the run: Red Silk Bandanas/, away);
+  assert.doesNotMatch(away, /No known spot/, away);
+});
+
 test('planning a dungeon: a Back to questing button in the window; questing: none (the player, 2026-11-28)', () => {
   const vm = newVM({ before: ZONE + PREP }).login().advance(9);
   vm.slash('route');

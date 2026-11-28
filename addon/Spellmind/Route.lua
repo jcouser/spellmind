@@ -2777,6 +2777,8 @@ function RT.AwayLines(route)
 		if i > 2 then break end
 		lines[#lines + 1] = "|cff888888In a run of " .. ns.Escape(n) .. ":|r " .. Names(route.runs[n], 2)
 	end
+	-- A dungeon's quests given inside it: "Pick up in the run: Heartwoven, Fallen in the Fen".
+	if #(route.inRun or {}) > 0 then lines[#lines + 1] = "|cff888888Pick up in the run:|r " .. Names(route.inRun, 3) end
 	-- What waits on those: "After Lost Relic Carry: Prehistoric Prism".
 	local after, order = {}, {}
 	for _, b in ipairs(route.blocked or {}) do
@@ -3785,6 +3787,9 @@ function RT.Part()
 	for _, b in ipairs(route.blocked or {}) do
 		if #waiting < 6 then waiting[#waiting + 1] = ns.State.Text(b.title .. " (after " .. b.afterTitle .. ")", 120) end
 	end
+	for _, g in ipairs(route.inRun or {}) do
+		if #waiting < 6 then waiting[#waiting + 1] = ns.State.Text(g.title .. " (picked up in the run)", 120) end
+	end
 	for _, s in ipairs(route.starts or {}) do
 		if #waiting < 6 then waiting[#waiting + 1] = ns.State.Text(s.title .. " (starts from " .. s.item .. (s.from and (", dropped by " .. s.from) or "") .. (s.where and (" in " .. s.where) or "") .. ")", 160) end
 	end
@@ -4070,6 +4075,11 @@ local function QuestPlacer(route, Q, here, log)
 				if s then
 					route.starts = route.starts or {}
 					table.insert(route.starts, { q = id, title = title, item = s.item, from = s.from, where = s.where })
+				-- The dungeon's own quest, its giver nowhere outside (the player, 2026-11-28: Fallen in the Fen and
+				-- Heartwoven, from NPCs inside Excavation Site: Wetlands, were "No known spot"): picked up in the run.
+				elseif P.runArea and tonumber((Try(Q.Quest.zoneOrSort, id))) == P.runArea then
+					route.inRun = route.inRun or {}
+					table.insert(route.inRun, { q = id, title = title })
 				else
 					route.elsewhere[""] = route.elsewhere[""] or {}
 					table.insert(route.elsewhere[""], { kind = "pickup", q = id, title = title })
@@ -4186,6 +4196,7 @@ function RT.BuildPrep(name)
 	if not qs then route.noData = true; return route end
 	local log = ReadLog()
 	local P = QuestPlacer(route, Q, here, log)
+	P.runArea = qs.area
 	local raw, placed, Place, Quest = P.raw, P.placed, P.Place, P.Quest
 	local chains, extra = {}, {}
 	local dungeonIds = {}

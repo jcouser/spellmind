@@ -2653,6 +2653,12 @@ local function Build()
 		sub:Hide()
 		f.nextSub[i] = sub
 	end
+	-- Planning a dungeon or a class questline: a way back to questing where you are (the player,
+	-- 2026-11-28: "there should be a button to exit / return to questing").
+	f.quit = ns.GearUI.Button(C, "Back to questing", 130)
+	f.quit.tip = "Stop planning this and quest where you are again."
+	f.quit:SetScript("OnClick", function() RT.SetMode("questing") end)
+	f.quit:Hide()
 	-- Where next: the best zones to go on to, each a line to click for a pin at its quest givers.
 	f.whereLabel = C:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	f.whereLabel:SetText("Where next")
@@ -2880,7 +2886,7 @@ function RT.Draw()
 	if sub then f.nowSub:Show() else f.nowSub:Hide() end
 	local bandH = 16 + math.max(20, tonumber(f.now:GetStringHeight()) or 20) + (sub and (3 + (tonumber(f.nowSub:GetStringHeight()) or 12)) or 0)
 	f.band:SetHeight(bandH)
-	local rest = { f.nextLabel, f.wayLabel, f.whereLabel, f.awayLabel, f.credit, f.back, f.skip, f.rebuild, f.grip }
+	local rest = { f.nextLabel, f.wayLabel, f.whereLabel, f.awayLabel, f.credit, f.back, f.skip, f.rebuild, f.grip, f.quit }
 	-- Folded: the current step alone.
 	if ui.compact then
 		for _, l in ipairs(f.thens) do l:Hide() end
@@ -2913,6 +2919,15 @@ function RT.Draw()
 			l:SetText("")
 			l:Hide()
 		end
+	end
+	f.quit:ClearAllPoints()
+	if route.prep or route.classLine then
+		y = y - 4
+		f.quit:SetPoint("TOPLEFT", f.content, "TOPLEFT", 16 - 8, y - top)
+		f.quit:Show()
+		y = y - 26
+	else
+		f.quit:Hide()
 	end
 	y = y - 6
 	-- The way there: the legs of the arrow's way when it leads to another zone.

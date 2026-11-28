@@ -1147,6 +1147,21 @@ test('dungeon prep (the player, 2026-11-19): its quests, the questline that open
   assert.match(door.text, /In Westfall:.*Enter The Deadmines/);
 });
 
+test('planning a dungeon: a Back to questing button in the window; questing: none (the player, 2026-11-28)', () => {
+  const vm = newVM({ before: ZONE + PREP }).login().advance(9);
+  vm.slash('route');
+  assert.equal(vm.evaluate('tostring(SpellmindRoute.quit.shown)'), 'false', 'questing: nothing to go back to');
+  vm.run('NS.Route.SetMode("dungeon", "The Deadmines")');
+  assert.equal(vm.evaluate('tostring(SpellmindRoute.quit.shown)'), 'true');
+  assert.equal(vm.evaluate('SpellmindRoute.quit.text:GetText()'), 'Back to questing');
+  // Nothing left to do before the run: still there.
+  vm.run('NS.Route.ENTRANCES = {}; NS.Route.SetMode("dungeon", "The Deadmines"); NS.R.route.stops = {}; NS.Route.Draw()');
+  assert.equal(vm.evaluate('tostring(SpellmindRoute.quit.shown)'), 'true', 'with nothing left too');
+  vm.run('SpellmindRoute.quit.scripts.OnClick(SpellmindRoute.quit)');
+  assert.equal(vm.evaluate('SpellmindRoute.title:GetText()'), 'Route · Loch Modan');
+  assert.equal(vm.evaluate('tostring(SpellmindRoute.quit.shown)'), 'false');
+});
+
 test('dungeon prep: no way in known, the game\'s marker for its quest in the log is the way in (the player, 2026-11-28: Excavation Site: Wetlands\' prep was "Nothing left here")', () => {
   const vm = newVM({ before: ZONE + PREP + `
     table.insert(STUB.quests, { title = "The Deadmines", isHeader = true })

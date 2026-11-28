@@ -1101,8 +1101,17 @@ function RT.Build()
 					local v = Q and here.area and RT.Vendor(Q, id, here.area) or nil
 					if v and v.spot then
 						Place("do", id, title, v.spot, nil, { buy = v.item, buyID = v.itemID, from = v.name, fromID = v.npc, empty = v.empty }); doHere = true
+					elseif v then
+						Elsewhere(AreaName(v.zone), "do", id, title, nil, { buy = v.item, buyID = v.itemID, from = v.name, fromID = v.npc, empty = v.empty })
 					else
-						Elsewhere(v and AreaName(v.zone), "do", id, title, nil, v and { buy = v.item, buyID = v.itemID, from = v.name, fromID = v.npc, empty = v.empty })
+						-- Done in another zone (the player, 2026-11-28: Worgen in the Woods, in Duskwood, was "No known
+						-- spot" from the Wetlands): that zone, where its objectives are, else Questie's zone for it.
+						local z = Q and RT.ObjectiveZone(Q, id)
+						if not z or z == here.area then
+							local zs = Q and tonumber((Try(Q.Quest.zoneOrSort, id)))
+							z = zs and zs > 0 and zs or nil
+						end
+						Elsewhere(z and z ~= here.area and AreaName(z) or nil, "do", id, title)
 					end
 				end
 			end

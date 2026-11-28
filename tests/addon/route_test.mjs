@@ -103,6 +103,23 @@ test('questing: an outdoor zone is never kept as a dungeon\'s, though a quest th
   assert.equal(vm.evaluate('tostring(SpellmindDB.runAreas and SpellmindDB.runAreas[40])'), 'nil', 'Westfall has a map: not kept');
 });
 
+test('questing: a quest in the log done in another zone is under that zone, not "No known spot" (the player, 2026-11-28: Worgen in the Woods, in Duskwood)', () => {
+  const vm = newVM({ before: ZONE + `
+    local Q, N = STUB.qdb.quests, STUB.qdb.npcs
+    N[830] = { name = "Defias Trapper", zone = 40, spawns = { [40] = { { 50, 60 }, { 51, 61 } } } }
+    Q[705] = { name = "Trappers in the West", zone = 40, level = 15, obj = { { { 830 } }, {}, {} }, ender = 801 }
+    Q[706] = { name = "Somewhere in Westfall", zone = 40, level = 15, obj = { {}, {}, {} } }
+    table.insert(STUB.quests, { title = "Westfall", isHeader = true })
+    table.insert(STUB.quests, { title = "Trappers in the West", questID = 705, level = 15 })
+    table.insert(STUB.quests, { title = "Somewhere in Westfall", questID = 706, level = 15 })
+    STUB.objectives[705] = { { text = "Defias Trapper: 0/5", numFulfilled = 0, numRequired = 5 } }
+    STUB.objectives[706] = { { text = "Look around: 0/1", numFulfilled = 0, numRequired = 1 } }` }).login().advance(9);
+  vm.run('NS.Route.Build()');
+  const west = vm.json('(function() local t = {} for _, g in ipairs(NS.R.route.elsewhere.Westfall or {}) do t[#t + 1] = g.kind .. ":" .. g.q end return t end)()');
+  assert.deepEqual(west.sort(), ['do:705', 'do:706'], 'its mobs\' zone, and Questie\'s zone for one with none');
+  assert.equal(vm.evaluate('tostring(NS.R.route.elsewhere[""])'), 'nil', 'no "No known spot"');
+});
+
 test('questing: a quest that isn\'t a dungeon\'s, its taker unknown to Questie, is still turned in at the game\'s marker', () => {
   const vm = newVM({ before: ZONE + `
     STUB.qdb.quests[701].ender = nil

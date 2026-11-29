@@ -1352,6 +1352,20 @@ test('in a dungeon (the player, 2026-11-29): no position, so the run\'s list: it
   assert.match(strip(vm.evaluate('SpellmindRoute.away[1]:GetText()')), /4\/10/);
 });
 
+test('dungeon prep with nothing left to do inside: no "Enter" step, though the run isn\'t remembered after a /reload (the player, 2026-11-29: sent back in to turn in outside)', () => {
+  const vm = newVM({ before: ZONE + PREP + `
+    STUB.completed[1003] = true; STUB.completed[1002] = true
+    table.insert(STUB.quests, { title = "The Deadmines", isHeader = true })
+    table.insert(STUB.quests, { title = "Red Silk Bandanas", questID = 1001, level = 17, complete = true })` }).login().advance(9);
+  vm.run('NS.Route.SetMode("dungeon", "The Deadmines")');
+  const ks = keys(vm).join(' ');
+  assert.ok(!ks.includes('enter:0'), `no way in: ${ks}`);
+  assert.ok(ks.includes('turnin:1001'), `the turn-in outside: ${ks}`);
+  // Not complete yet: the way in again.
+  vm.run('STUB.quests[#STUB.quests].complete = false');
+  assert.ok(keys(vm).join(' ').includes('enter:0'));
+});
+
 test('planning a dungeon: a Back to questing button in the window; questing: none (the player, 2026-11-28)', () => {
   const vm = newVM({ before: ZONE + PREP }).login().advance(9);
   vm.slash('route');

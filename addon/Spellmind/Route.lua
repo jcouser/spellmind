@@ -4831,7 +4831,14 @@ function RT.BuildPrep(name)
 			end
 		end
 	end
-	if door then
+	-- Only with something left to do inside (the player, 2026-11-29: every quest done, the turn-ins left,
+	-- and after a /reload the prep sent them back in): a quest of it to pick up or not yet complete, one
+	-- picked up inside, or an item a boss drops that starts one.
+	local inside = #(route.inRun or {}) > 0 or #(route.starts or {}) > 0
+	for _, id in ipairs(dungeonIds) do
+		if not log[id] or not Complete(id) then inside = true end
+	end
+	if door and inside then
 		local spot = door.map == here.map and { x = door.x, y = door.y } or door
 		raw[#raw + 1] = { x = spot.x, y = spot.y, map = spot.map, zoneName = spot.zoneName,
 			goals = { { kind = "enter", q = 0, title = name, to = door.learned and nil or ("around " .. math.floor(door.x + 0.5) .. ", " .. math.floor(door.y + 0.5) .. " in " .. (door.zoneName or "?")) } } }

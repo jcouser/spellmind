@@ -531,6 +531,15 @@ test('Where next counts what a zone\'s quests open: the follow-ups after them, a
   assert.equal(zones.find(z => z.zone === 'Westfall').opensAfter, 3, 'the AI has it too');
 });
 
+test('XP an hour: the route\'s own pace only with a few turn-ins left, not for one (the player, 2026-11-29: "this route ~31k XP/hr" on a single turn-in)', () => {
+  const vm = newVM({ before: ZONE }).login().advance(9);
+  vm.run('NS.Route.Build()');
+  assert.notEqual(vm.evaluate('tostring(NS.Route.RoutePace())'), 'nil', 'four turn-ins');
+  vm.run('NS.Route.PACE_MIN_QUESTS = 5');
+  assert.equal(vm.evaluate('tostring(NS.Route.RoutePace())'), 'nil', 'fewer than it takes');
+  assert.equal(vm.evaluate('tostring(NS.Route.PaceText(NS.R.route))'), 'nil', 'nothing earned yet either: no pace line');
+});
+
 test('XP an hour: a kill quest\'s kills take time (RT.KILL_SECONDS): a kill-heavy quest isn\'t free XP', () => {
   const vm = newVM({ before: ZONE + `
     STUB.qdb.npcs[800].lvl = 15

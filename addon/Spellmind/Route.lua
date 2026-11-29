@@ -1682,11 +1682,13 @@ function RT.RoutePace(route)
 			prev = st
 		end
 	end
-	if n == 0 or xp <= 0 then return nil end
+	-- Too few to say (the player, 2026-11-29: one turn-in left read "this route ~31k XP/hr" while earning 7.3k).
+	if n < RT.PACE_MIN_QUESTS or xp <= 0 then return nil end
 	local minutes = yards * RT.PATH_FACTOR / speed / 60 + maps * RT.MAP_MINUTES + n * RT.QUEST_MINUTES + killMin
 	return minutes > 0 and xp / minutes * 60 or nil
 end
 RT.MAP_MINUTES = 5 -- a stop on another map: this long to get there, in the route's pace
+RT.PACE_MIN_QUESTS = 3 -- the route's own pace only with this many turn-ins left on it
 
 -- What the character really earns (the player, 2026-11-28): the XP gained over the last RT.PACE_WINDOW,
 -- kept per character through /reload (SpellmindDB.routeUI.pace[ns.State.Key()]: { gained, last, max,

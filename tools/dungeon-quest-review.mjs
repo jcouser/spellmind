@@ -19,6 +19,19 @@ const need = (p) => { if (!fs.existsSync(p)) { console.error(`Not found: ${p} (p
 
 const meta = loadToc(need(path.join(ADDONS, 'QuestieDB', 'QuestieDB_Forever.toc')));
 
+// QuestieDB's zone names (its Enum.zoneIDs, as Spellmind's DG.FindArea reads them): area -> normalized name,
+// for a quest zoned to an area named after its dungeon though the dungeon table hasn't it (QuestieDB of
+// 2026-11-28: The Drowned City 16550, Alcaz Prison 16620...).
+const norm = (s) => String(s || '').toLowerCase().replace(/^the[\s_]+/, '').replace(/[^a-z0-9]/g, '');
+const zoneName = new Map();
+const zonesFile = path.join(ADDONS, 'QuestieDB', 'src', 'corrections', 'enum', 'zones.lua');
+if (fs.existsSync(zonesFile)) {
+  for (const line of fs.readFileSync(zonesFile, 'utf8').split(/\r?\n/)) {
+    const m = /^\s*([A-Z0-9_]+)\s*=\s*(\d+),/.exec(line);
+    if (m && !zoneName.has(+m[2])) zoneName.set(+m[2], norm(m[1]));
+  }
+}
+
 // QuestieDB's dungeon table (its support data, as Spellmind reads it in game): area -> name.
 const dungeonArea = new Map();
 for (const line of fs.readFileSync(need(path.join(ADDONS, 'QuestieDB', 'support', 'Forever', 'Zones', 'dungeons.lua')), 'utf8').split(/\r?\n/)) {
@@ -95,7 +108,8 @@ for (const q of nr) {
   const zone = r[QUEST.zoneOrSort];
   let bad = false;
   if (!dungeonArea.has(zone)) {
-    if (zone == null) found.byHeading.push(q);
+    // No zone, or one named after the dungeon: known in game by the log heading and the group finder's list.
+    if (zone == null || zoneName.get(zone) === norm(q.dungeon)) found.byHeading.push(q);
     else { found.notADungeonQuest.push({ ...q, why: `Questie zone ${zone}` }); bad = true; }
   }
   const sb = field(meta, 'Quest', q.id, QUEST.startedBy, true);
@@ -136,7 +150,7 @@ const sections = [
   ['turninOutsideButInside', 'Turn in: NeedRoll has the taker inside, Spellmind would make it a stop outside', q => ` Questie: ${name(q.questie.name)}, zone ${q.questie.outdoor ?? q.questie.zone}`],
   ['turninByMarker', 'Turn in outside, no taker in Questie: the game\'s map marker decides (not checkable offline)', q => ` to ${q.turnIn}`],
   ['missingPrereq', 'A later chain step with no prerequisite in Questie (nor a quest naming it next): counted as open', q => ` after ${q.chain.join(', ')}`],
-  ['byHeading', 'No zone in Questie: a dungeon\'s only by its log heading, matched to the group finder\'s list (not checkable offline)', () => ''],
+  ['byHeading', 'No zone in Questie, or one named after the dungeon but not in its dungeon table: known only by the log heading and the group finder\'s list (not checkable offline)', () => ''],
   ['notADungeonQuest', 'Not zoned to a dungeon in Questie\'s table: the route takes it as an outdoor quest (class quests and such are fine)', q => ` (${q.why})`],
 ];
 for (const [k, title, extra] of sections) {

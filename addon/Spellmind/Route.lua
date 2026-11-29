@@ -2235,7 +2235,11 @@ function RT.Zones(fresh)
 				local there = World(map, z.spot.x, z.spot.y)
 				local way = RT.Travel(me, there, speed)
 				if way then travel, z.how, z.via, z.leg, z.land = way.minutes, way.how, way.via, way.leg, way.land
-				elseif me and there then travel, z.how, z.via = RT.SEA_MINUTES, "boat", "a boat or the tram to another continent"
+				elseif me and there then
+					-- Over the sea: the planner's time, boats and all (the player, 2026-11-29: Desolace said
+					-- "about 12 min away by boat", a guess), else the guess.
+					local _, mins = RT.Plan({ map = here.map, x = here.x, y = here.y }, { map = map, x = z.spot.x, y = z.spot.y }, speed)
+					travel, z.how, z.via = mins or RT.SEA_MINUTES, "boat", "a boat or the tram to another continent"
 				else travel = nil end
 			end
 			z.minutes = travel and math.max(isHere and 0 or 1, math.floor(travel + 0.5)) or nil
@@ -4938,7 +4942,27 @@ RT.LINKS = {
 	{ "Wetlands", 4.8, 57.5, "Dustwallow Marsh", 71.6, 56.3, name = "the boat between Menethil Harbor and Theramore", how = "boat", minutes = 6 },
 	{ "Stranglethorn Vale", 25.8, 73.0, "The Barrens", 63.6, 38.6, name = "the boat between Booty Bay and Ratchet", how = "boat", minutes = 6 },
 	{ "Darkshore", 33.0, 40.0, "Teldrassil", 55.0, 96.0, name = "the boat between Auberdine and Rut'theran", how = "boat", minutes = 3 },
+	-- Kalimdor (the player, 2026-11-29: Desolace from Menethil Harbor had no way past the boat): approximate as
+	-- the rest, until walked.
+	{ "Darkshore", 44.0, 95.0, "Ashenvale", 27.5, 11.0, name = "the road from Darkshore to Ashenvale" },
+	{ "Ashenvale", 3.0, 63.0, "Stonetalon Mountains", 80.0, 42.0, name = "the road from Ashenvale to Stonetalon" },
+	{ "Ashenvale", 68.0, 88.0, "The Barrens", 49.0, 6.0, name = "the Mor'shan Ramparts" },
+	{ "Ashenvale", 93.0, 39.0, "Azshara", 11.0, 78.0, name = "the road to Azshara" },
+	{ "Ashenvale", 56.0, 4.0, "Felwood", 51.0, 92.0, name = "the road to Felwood" },
+	{ "Felwood", 66.0, 6.0, "Winterspring", 28.0, 35.0, name = "Timbermaw Hold" },
+	{ "Stonetalon Mountains", 33.0, 82.0, "Desolace", 54.0, 4.0, name = "the road from Stonetalon to Desolace" },
+	{ "Stonetalon Mountains", 83.0, 97.0, "The Barrens", 33.0, 26.0, name = "the road from Stonetalon to the Barrens" },
+	{ "Desolace", 44.0, 97.0, "Feralas", 72.0, 22.0, name = "the road from Desolace to Feralas" },
+	{ "Feralas", 89.5, 45.5, "Thousand Needles", 11.0, 38.0, name = "the road from Feralas to Thousand Needles" },
+	{ "The Barrens", 44.5, 91.0, "Thousand Needles", 32.0, 22.0, name = "the Great Lift" },
+	{ "The Barrens", 62.5, 44.0, "Durotar", 34.0, 42.0, name = "the road to Durotar" },
+	{ "The Barrens", 38.5, 60.0, "Mulgore", 68.0, 63.0, name = "the road to Mulgore" },
+	{ "The Barrens", 63.0, 63.0, "Dustwallow Marsh", 28.0, 47.0, name = "the road to Dustwallow Marsh" },
+	{ "Thousand Needles", 77.0, 77.0, "Tanaris", 51.0, 21.0, name = "the road to Tanaris" },
+	{ "Tanaris", 27.0, 56.0, "Un'Goro Crater", 79.0, 23.0, name = "the road to Un'Goro" },
+	{ "Silithus", 85.0, 15.0, "Un'Goro Crater", 30.0, 90.0, name = "the road to Silithus" },
 }
+RT.NO_CROSSING = 2.5 -- between zones with no crossing known, a straight way costs this much more
 RT.CROSS_YARDS = 60 -- one tick's move across a border, at most (a loading screen or a flight is no crossing)
 RT.LEARNED_NEAR = 400 -- a learned crossing replaces a written one this close, for the same two zones
 
@@ -5011,7 +5035,7 @@ end
 
 -- The fastest path from one spot to another ({ map, x, y }), as nodes with the way to each: nil when
 -- no path is known (the crossings don't join the two zones).
-function RT.Plan(from, to, speed)
+function RT.Plan(from, to, speed, loose)
 	speed = speed or RT.RUN_SPEED
 	local fw, tw = from.w or (from.map and World(from.map, from.x, from.y)), to.map and World(to.map, to.x, to.y)
 	if not fw or not tw then return nil end
@@ -5039,13 +5063,19 @@ function RT.Plan(from, to, speed)
 			if v ~= u and not done[v.i] and cost and (not dist[v.i] or best + cost < dist[v.i]) then dist[v.i], prev[v.i], how[v.i] = best + cost, u, kind end
 		end
 		for _, v in ipairs(nodes) do
-			if v.map == u.map and v.w.c == u.w.c and v.kind ~= "hearth" then Relax(v, Walk(u, v), "walk") end
+			if v.map == u.map and v.w.c == u.w.c and v.kind ~= "hearth" then Relax(v, Walk(u, v), "walk")
+			-- Another zone on the same continent with no crossing known on the way (the player, 2026-11-29:
+			-- Desolace past the boat): only when no way over the crossings known was found (loose), straight on,
+			-- dearer, so a plan is never empty for want of a crossing.
+			elseif loose and v.w.c == u.w.c and v.kind ~= "hearth" and (v.kind == "dest" or v.kind == "link") then Relax(v, Walk(u, v) * RT.NO_CROSSING, "walk") end
 			if u.kind == "fp" and v.kind == "fp" and v.w.c == u.w.c then Relax(v, RT.FlightMinutes({ name = u.name, x = u.w.x, y = u.w.y }, { name = v.name, x = v.w.x, y = v.w.y }), "fly") end
 		end
 		if u.kind == "link" and u.other then Relax(u.other, u.link.minutes or Walk(u, u.other), u.link.how) end
 		if u == s and hn then Relax(hn, RT.HEARTH_MINUTES, "hearth") end
 	end
-	if not dist[d.i] then return nil end
+	-- No way over the crossings known to another continent: once more, straight on between zones where none
+	-- is known. (On one continent RT.Travel's way, by flights, is the fallback.)
+	if not dist[d.i] then if loose or fw.c == tw.c then return nil end return RT.Plan(from, to, speed, true) end
 	local path = {}
 	local n = d
 	while n do table.insert(path, 1, { node = n, how = how[n.i], at = dist[n.i] }); n = prev[n.i] end

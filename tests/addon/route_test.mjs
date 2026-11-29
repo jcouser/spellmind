@@ -2451,6 +2451,29 @@ test('a class line\'s objectives placed though the quest has a category, not a z
   assert.ok(buy && buy.buy === 'Leaded Vial' && buy.from === 'Vial Seller', 'the vial, bought: ' + JSON.stringify(gs));
 });
 
+test('over the sea to a zone with no crossing known past the boat: the boat, then on to it (the player, 2026-11-29: Desolace from Menethil Harbor showed only "Desolace: Corporal Melkins")', () => {
+  const vm = newVM({ before: ZONE }).login().advance(9);
+  // Kalimdor (continent 1): Darkshore (1439) where the boat lands, Desolace (1443) with no crossing known to it.
+  vm.run(`
+    STUB.mapNames[1439], STUB.mapNames[1443] = "Darkshore", "Desolace"
+    STUB.mapOrigins[1439], STUB.mapOrigins[1443] = { 0, 0 }, { 0, 4000 }
+    local world, children = C_Map.GetWorldPosFromMapPos, C_Map.GetMapChildrenInfo
+    C_Map.GetWorldPosFromMapPos = function(map, v) local c, w = world(map, v); return (map == 1439 or map == 1443) and 1 or c, w end
+    C_Map.GetMapChildrenInfo = function(parent, kind)
+      if parent == 947 then return { { mapID = 1415, name = "Eastern Kingdoms" }, { mapID = 1414, name = "Kalimdor" } } end
+      if parent == 1414 then return { { mapID = 1439, name = "Darkshore" }, { mapID = 1443, name = "Desolace" } } end
+      return children(parent, kind)
+    end
+    NS.Route.LINKS = { { "Loch Modan", 10, 50, "Darkshore", 50, 50, name = "the boat to Auberdine", how = "boat", minutes = 6 } }
+    NS.R.routeLinks = nil`);
+  const path = vm.json(`(function() local p = NS.Route.Plan({ map = 1432, x = 40, y = 40 }, { map = 1443, x = 50, y = 50 })
+    if not p then return nil end local o = {} for _, s in ipairs(p) do o[#o + 1] = s.node.kind .. ":" .. tostring(s.how) end return o end)()`);
+  assert.ok(path, 'a way');
+  assert.deepEqual(Object.values(path), ['start:nil', 'link:walk', 'link:boat', 'dest:walk'], 'to the boat, over, then on to Desolace');
+  const legs = vm.json(`(function() local o = {} for _, l in ipairs(NS.Route.PlanLegs(NS.Route.Plan({ map = 1432, x = 40, y = 40 }, { map = 1443, x = 50, y = 50 }), { "Desolace: Corporal Melkins" }, "Desolace")) do o[#o + 1] = l.tip[1] end return o end)()`);
+  assert.deepEqual(Object.values(legs), ['Take the boat to Auberdine', 'Desolace: Corporal Melkins']);
+});
+
 test('a flight the route didn\'t plan: the way on from where it lands ("In flight to …"), never "Cross into Eastern Kingdoms" from the air (the player, 2026-11-29)', () => {
   const vm = newVM({ before: ZONE + PREP + TAXI + `
     TakeTaxiNode = function(i) end` }).login().advance(9);

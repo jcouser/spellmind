@@ -2706,6 +2706,27 @@ test('the world map\'s gold line leaves a trail point once you\'re past it, as t
   assert.notDeepEqual(after, first, 'not back to the point walked past');
 });
 
+test('out in the open, a road walked end to end is followed, not left for a straight line over ground no one walked (the player, 2026-11-29: over the mountains to Excavation Site: Wetlands)', () => {
+  const vm = session();
+  vm.slash('route');
+  vm.run('STUB.player.resting = false');
+  const c = vm.json('NS.Route.Current()');
+  // The same dog-leg as a trip taken once (next test), walked twice: a road round something.
+  const leg = [];
+  for (let x = 40; x >= c.x; x -= 0.5) leg.push([x / 100, 0.40]);
+  for (let y = 40; y >= c.y; y -= 0.5) leg.push([c.x / 100, y / 100]);
+  WALK(vm, leg);
+  WALK(vm, [...leg].reverse());
+  WALK(vm, leg);
+  vm.run('STUB.player.x, STUB.player.y = 0.40, 0.40; NS.R.routeTrailWay = nil; NS.R.routeTrailAt = nil');
+  const way = `NS.Route.TrailBetween(NS.Route.PlayerWorld(), NS.Route.World(1432, ${c.x}, ${c.y}))`;
+  assert.notEqual(vm.evaluate(`tostring(${way})`), 'nil', 'the road');
+  assert.equal(vm.evaluate('NS.Ground.last.result'), 'along the ground walked, end to end');
+  // Far longer than the straight way (more than RT.STRAIGHT_WALKED): the straight way after all.
+  vm.run(`NS.Route.STRAIGHT_WALKED = 1.2; NS.R.routeTrailWay = nil; NS.R.routeTrailAt = nil`);
+  assert.equal(vm.evaluate(`tostring(${way})`), 'nil');
+});
+
 test('out in the open, a trail is taken only when it\'s about as direct as the straight way: a road there, not another trip walked (the player, 2026-11-20)', () => {
   const vm = session();
   vm.slash('route');

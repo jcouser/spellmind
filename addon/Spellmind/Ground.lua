@@ -403,58 +403,98 @@ function G.Way(a, b)
 	if #starts == 0 or (#ends == 0 and city) then info.result = #starts == 0 and "nothing walked near you" or "nothing walked near the target (city)"; return Why(info) end
 	local goal = {}
 	for _, e in ipairs(ends) do goal[e[1]] = e[2] * R.OFF_TRAIL end
-	-- Out in the open, the road is followed as far as it helps, then straight on (the player, 2026-11-21: a
-	-- road walked east from Menethil ended short of the step, and the line went straight from the harbor):
-	-- any square walked can be left for the target, at the cost of ground not walked. In a city, only near it.
-	local function Leave(k)
-		if goal[k] then return goal[k] end
-		if city then return nil end
-		local x, y = Center(k)
-		return math.sqrt((x - b.x) ^ 2 + (y - b.y) ^ 2) * R.OFF_TRAIL
-	end
 	local least = 1 - 5 * G.ROAD
 	local function H(k) local x, y = Center(k); return math.sqrt((x - b.x) ^ 2 + (y - b.y) ^ 2) * least end
-	local g, prev, done, heap = {}, {}, {}, {}
-	for _, s in ipairs(starts) do g[s[1]] = s[2] * R.OFF_TRAIL; Push(heap, s[1], g[s[1]] + H(s[1])) end
 	local swim = R.SwimCost()
-	local best, bestCost
-	local steps = 0
-	while true do
-		local u = Pop(heap)
-		if not u then break end
-		if not done[u] then
-			done[u] = true
-			steps = steps + 1
-			if steps > R.TRAIL_EXPAND then break end
-			local off = Leave(u)
-			if off then
-				local t = g[u] + off
-				if not bestCost or t < bestCost then best, bestCost = u, t end
-			end
-			if bestCost and g[u] + H(u) >= bestCost then break end
-			local ux, uy = Unkey(u)
-			local uv = L.cells[u]
-			for d, dir in ipairs(DIRS) do
-				local n = Key(ux + dir[1], uy + dir[2])
-				local f = Linked(L, u, n, d - 1)
-				if f then
-					local nv = L.cells[n]
-					local len = G.CELL * ((dir[1] ~= 0 and dir[2] ~= 0) and 1.41421 or 1)
-					f = f * ((Wet(uv) or Wet(nv)) and swim or 1) * (1 - G.ROAD * math.min(Passes(nv), 5))
-					local c = g[u] + len * f
-					if not g[n] or c < g[n] then g[n], prev[n] = c, u; Push(heap, n, c + H(n)) end
+	-- The cheapest way over the ground walked to the target. free: out in the open, the road is followed as
+	-- far as it helps, then straight on (the player, 2026-11-21: a road walked east from Menethil ended short
+	-- of the step, and the line went straight from the harbor): any square walked can be left for the target,
+	-- at the cost of ground not walked. Not free (a city, or walked end to end): left only near the target.
+	-- A road: a square on the shared roads, or one walked RT.ROAD_PASSES times or more (a trip taken once isn't).
+	local SR = G.Shared(a.c)
+	local function Road(k, v) return (SR.cells[k] ~= nil) or (v ~= nil and Passes(v) >= R.ROAD_PASSES) end
+	local function Search(free, roads)
+		local function Leave(k)
+			if goal[k] then return goal[k] end
+			if not free then return nil end
+			local x, y = Center(k)
+			return math.sqrt((x - b.x) ^ 2 + (y - b.y) ^ 2) * R.OFF_TRAIL
+		end
+		local g, prev, done, heap = {}, {}, {}, {}
+		for _, s in ipairs(starts) do g[s[1]] = s[2] * R.OFF_TRAIL; Push(heap, s[1], g[s[1]] + H(s[1])) end
+		local best, bestCost
+		local steps = 0
+		while true do
+			local u = Pop(heap)
+			if not u then break end
+			if not done[u] then
+				done[u] = true
+				steps = steps + 1
+				if steps > R.TRAIL_EXPAND then break end
+				local off = Leave(u)
+				if off then
+					local t = g[u] + off
+					if not bestCost or t < bestCost then best, bestCost = u, t end
+				end
+				if bestCost and g[u] + H(u) >= bestCost then break end
+				local ux, uy = Unkey(u)
+				local uv = L.cells[u]
+				for d, dir in ipairs(DIRS) do
+					local n = Key(ux + dir[1], uy + dir[2])
+					local f = Linked(L, u, n, d - 1)
+					if f and roads and not Road(n, L.cells[n]) then f = nil end
+					if f then
+						local nv = L.cells[n]
+						local len = G.CELL * ((dir[1] ~= 0 and dir[2] ~= 0) and 1.41421 or 1)
+						f = f * ((Wet(uv) or Wet(nv)) and swim or 1) * (1 - G.ROAD * math.min(Passes(nv), 5))
+						local c = g[u] + len * f
+						if not g[n] or c < g[n] then g[n], prev[n] = c, u; Push(heap, n, c + H(n)) end
+					end
 				end
 			end
 		end
+		return best, bestCost, prev, steps
 	end
+	local straight = math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2)
+	-- The points of a way found: straightened through the ground walked, then only the bends kept.
+	local function Points(best, prev)
+		local cells, n = {}, best
+		while n do table.insert(cells, 1, n); n = prev[n] end
+		local pulled, i = { cells[1] }, 1
+		while i < #cells do
+			local j = math.min(#cells, i + G.PULL)
+			while j > i + 1 and not Clear(L, cells[i], cells[j]) do j = j - 1 end
+			pulled[#pulled + 1] = cells[j]
+			i = j
+		end
+		local pts = {}
+		for _, k in ipairs(pulled) do local x, y = Center(k); pts[#pts + 1] = { c = a.c, x = x, y = y } end
+		return Simplify(pts, 3), cells
+	end
+	-- Out in the open, a way walked end to end first (the player, 2026-11-29: the line to Excavation Site:
+	-- Wetlands' way in left the road and went straight over the mountains, though the road walked goes
+	-- round): it's a way that exists, the straight line across ground no one walked may not be. Taken up to
+	-- RT.STRAIGHT_WALKED the straight way, however it bends; only over roads (well walked, or the shared
+	-- ones), so a trip taken once on open ground still gives way to the straight line (the player, 2026-11-20).
+	if not city and #ends > 0 then
+		local best, cost, prev, steps = Search(false, true)
+		info.walkedCost, info.searched = cost and math.floor(cost + 0.5) or nil, steps
+		if best and cost < straight * R.STRAIGHT_WALKED then
+			info.cost, info.straight, info.limit = math.floor(cost + 0.5), math.floor(straight + 0.5), R.STRAIGHT_WALKED
+			local pts, cells = Points(best, prev)
+			info.road = #cells
+			info.result = "along the ground walked, end to end"
+			G.last = info
+			return pts
+		end
+	end
+	local best, bestCost, prev, steps = Search(not city)
 	info.searched = steps
 	if not best then info.result = "no way found"; return Why(info) end
-	local straight = math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2)
 	local limit = city and R.STRAIGHT or R.STRAIGHT_OPEN
 	info.cost, info.straight, info.limit = math.floor(bestCost + 0.5), math.floor(straight + 0.5), limit
 	if bestCost >= straight * limit then info.result = "dearer than straight"; return Why(info) end
-	local cells, n = {}, best
-	while n do table.insert(cells, 1, n); n = prev[n] end
+	local pts, cells = Points(best, prev)
 	-- Left almost as soon as joined: no road worth drawing, the straight way.
 	info.road = #cells
 	if not city and (#cells < G.ROAD_MIN or #cells * G.CELL < straight * G.ROAD_SHARE) then info.result = "too little road"; return Why(info) end
@@ -465,17 +505,7 @@ function G.Way(a, b)
 			if math.sqrt((x - b.x) ^ 2 + (y - b.y) ^ 2) > straight + R.TRAIL_BACK then info.result = "goes back"; return Why(info) end
 		end
 	end
-	-- Straightened through the ground walked, then only the bends kept.
-	local pulled, i = { cells[1] }, 1
-	while i < #cells do
-		local j = math.min(#cells, i + G.PULL)
-		while j > i + 1 and not Clear(L, cells[i], cells[j]) do j = j - 1 end
-		pulled[#pulled + 1] = cells[j]
-		i = j
-	end
-	local pts = {}
-	for _, k in ipairs(pulled) do local x, y = Center(k); pts[#pts + 1] = { c = a.c, x = x, y = y } end
 	info.result = "along the ground walked"
 	G.last = info
-	return Simplify(pts, 3)
+	return pts
 end

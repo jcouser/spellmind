@@ -947,6 +947,22 @@ local function Aims()
 	return ui.aims
 end
 local function AimKey() return ns.State and ns.State.Key and ns.State.Key() or nil end
+-- The zone suggested next when this one was done, kept through /reload the same way (the player,
+-- 2026-11-29: a /reload mid-flight would lose it): SpellmindDB.routeUI.nexts[key] = { from, to }.
+function RT.SetNext(n)
+	R.routeNext = n
+	local ui, key = ModeUI(), AimKey()
+	ui.nexts = type(ui.nexts) == "table" and ui.nexts or {}
+	if key then ui.nexts[key] = n end
+end
+function RT.GetNext()
+	if R.routeNext == nil then
+		local ui, key = ModeUI(), AimKey()
+		local n = key and type(ui.nexts) == "table" and ui.nexts[key]
+		R.routeNext = (type(n) == "table" and tonumber(n.from) and tonumber(n.to)) and { from = tonumber(n.from), to = tonumber(n.to) } or false
+	end
+	return R.routeNext or nil
+end
 function RT.SetAim(area, from, auto)
 	R.routeAim, R.routeAimFrom, R.routeAimAuto = area, area and from or nil, area and auto or nil
 	local key = AimKey()
@@ -1088,9 +1104,9 @@ function RT.Build()
 	-- Left a zone done for the zone it suggested (the player, 2026-11-29: "the chosen destination stays
 	-- locked in"; the suggestion had changed on the way, Desolace to Hillsbrad): that zone is where you're
 	-- going, as if chosen, until you arrive (another choice, or Quest here instead, ends it).
-	local nxt = R.routeNext
+	local nxt = RT.GetNext()
 	if nxt and not R.routeAim and here.area ~= nxt.from then
-		R.routeNext = nil
+		RT.SetNext(nil)
 		if here.area ~= nxt.to then RT.SetAim(nxt.to, nxt.from, true) end
 	end
 	local Q = L()
@@ -1496,7 +1512,7 @@ function RT.Build()
 		local open = false
 		for _, s in ipairs(route.stops) do if not RT.StopDone(s) and not RT.Skipped(s) then open = true; break end end
 		local first = not open and RT.WhereLines(route)[1] or nil
-		R.routeNext = first and { from = here.area, to = first.area } or nil
+		RT.SetNext(first and { from = here.area, to = first.area } or nil)
 	end
 	route.dungeons = RT.DungeonPicks()
 	return route
@@ -2306,7 +2322,7 @@ end
 -- R.routeAim = its area ID (saved: RT.SetAim).
 function RT.Aim(z)
 	if type(z) ~= "table" then return end
-	R.routeNext = nil
+	RT.SetNext(nil)
 	if R.routeAim == z.area and not R.routeAimAuto then RT.SetAim(nil) else RT.SetAim(z.area, R.route and R.route.area) end
 	RT.Refresh()
 end

@@ -618,6 +618,8 @@ test('done here, the zone suggested next is locked in once you leave, as if chos
   const next = vm.json('NS.Route.WhereLines(NS.R.route)[1].zone');
   assert.match(vm.evaluate('SpellmindRoute.now:GetText()'), new RegExp(`Done here.*Next:.*${next}`));
   assert.equal(vm.evaluate('tostring(NS.R.routeAim)'), 'nil', 'still in Loch Modan: only a suggestion');
+  // A /reload before leaving (the session's note gone): it's kept.
+  vm.run('NS.R.routeNext = nil');
   // Off on the way (another zone, not the one suggested): it's where you're going now.
   const other = next === 'Westfall' ? [1455, 'Ironforge'] : [1436, 'Westfall'];
   vm.run(`STUB.player.map, STUB.player.zone = ${other[0]}, "${other[1]}"; NS.Route.Build(); NS.Route.Draw()`);

@@ -2727,6 +2727,25 @@ test('out in the open, a road walked end to end is followed, not left for a stra
   assert.equal(vm.evaluate(`tostring(${way})`), 'nil');
 });
 
+test('a road walked end to end: its ends walked only once (the last stretch to a way in, walked going in) still join it (the player, 2026-11-29)', () => {
+  const vm = session();
+  vm.slash('route');
+  vm.run('STUB.player.resting = false');
+  const c = vm.json('NS.Route.Current()');
+  const leg = [];
+  for (let x = 40; x >= c.x; x -= 0.5) leg.push([x / 100, 0.40]);
+  for (let y = 40; y >= c.y; y -= 0.5) leg.push([c.x / 100, y / 100]);
+  WALK(vm, leg);
+  // The middle walked twice more; the first 200 yards and the last 200 only that once.
+  const middle = leg.filter(([x, y]) => x <= 0.40 - 200 / 3000 && !(x === c.x / 100 && y <= c.y / 100 + 200 / 2000));
+  WALK(vm, [...middle].reverse());
+  WALK(vm, middle);
+  vm.run('STUB.player.x, STUB.player.y = 0.40, 0.40; NS.R.routeTrailWay = nil; NS.R.routeTrailAt = nil');
+  const way = `NS.Route.TrailBetween(NS.Route.PlayerWorld(), NS.Route.World(1432, ${c.x}, ${c.y}))`;
+  assert.notEqual(vm.evaluate(`tostring(${way})`), 'nil', 'the road');
+  assert.equal(vm.evaluate('NS.Ground.last.result'), 'along the ground walked, end to end');
+});
+
 test('out in the open, a trail is taken only when it\'s about as direct as the straight way: a road there, not another trip walked (the player, 2026-11-20)', () => {
   const vm = session();
   vm.slash('route');

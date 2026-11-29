@@ -411,8 +411,15 @@ function G.Way(a, b)
 	-- of the step, and the line went straight from the harbor): any square walked can be left for the target,
 	-- at the cost of ground not walked. Not free (a city, or walked end to end): left only near the target.
 	-- A road: a square on the shared roads, or one walked RT.ROAD_PASSES times or more (a trip taken once isn't).
+	-- Near either end, any ground walked (the player, 2026-11-29: the last stretch to a dungeon's way in is
+	-- walked once, going in, and the road to it never reached it).
 	local SR = G.Shared(a.c)
-	local function Road(k, v) return (SR.cells[k] ~= nil) or (v ~= nil and Passes(v) >= R.ROAD_PASSES) end
+	local join2 = R.TRAIL_JOIN * R.TRAIL_JOIN
+	local function Road(k, v)
+		if SR.cells[k] ~= nil or (v ~= nil and Passes(v) >= R.ROAD_PASSES) then return true end
+		local x, y = Center(k)
+		return (x - a.x) ^ 2 + (y - a.y) ^ 2 <= join2 or (x - b.x) ^ 2 + (y - b.y) ^ 2 <= join2
+	end
 	local function Search(free, roads)
 		local function Leave(k)
 			if goal[k] then return goal[k] end
@@ -442,7 +449,9 @@ function G.Way(a, b)
 				for d, dir in ipairs(DIRS) do
 					local n = Key(ux + dir[1], uy + dir[2])
 					local f = Linked(L, u, n, d - 1)
-					if f and roads and not Road(n, L.cells[n]) then f = nil end
+					-- Over roads: ground walked only once costs RT.ONCE_COST as much, so a short stretch of it still
+					-- joins a road, but a whole trip taken once doesn't beat the straight way.
+					if f and roads and not Road(n, L.cells[n]) then f = f * R.ONCE_COST end
 					if f then
 						local nv = L.cells[n]
 						local len = G.CELL * ((dir[1] ~= 0 and dir[2] ~= 0) and 1.41421 or 1)

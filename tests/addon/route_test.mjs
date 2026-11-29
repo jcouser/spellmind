@@ -1316,6 +1316,42 @@ test('dungeon prep: a dungeon\'s quest given inside is "Pick up in the run", not
   assert.doesNotMatch(away, /No known spot/, away);
 });
 
+test('in a dungeon (the player, 2026-11-29): no position, so the run\'s list: its quests and what\'s left (an item\'s droppers), what to pick up inside, what\'s done', () => {
+  const vm = newVM({ before: ZONE + PREP + `
+    local Q, N = STUB.qdb.quests, STUB.qdb.npcs
+    N[860] = { name = "Defias Pirate", zone = 1581, spawns = { [1581] = { { 50, 50 } } } }
+    N[861] = { name = "Captain Greenskin", zone = 1581, spawns = {} }
+    Q[1001].obj = { {}, {}, { { 8801 } } }
+    Q[1004] = { name = "The Captain's Head", zone = 1581, level = 18, npc = 810, ender = 810 }
+    Q[1005] = { name = "Greenskin's Request", zone = 1581, level = 18, npc = 861 }
+    local items = { [8801] = { name = "Red Silk Bandana", drops = { 860 } } }
+    LibQuestieDB.Item = { name = function(id) return items[id] and items[id].name end, npcDrops = function(id) return items[id] and items[id].drops end }
+    LibQuestieDB.Quest.objectives = function(id) local q = Q[id]; if q then return q.obj or { {}, {}, {} } end end
+    LibQuestieDB.Quest.finishedBy = function(id) local q = Q[id]; if q and q.ender then return { { q.ender }, {} } end end
+    table.insert(STUB.quests, { title = "The Deadmines", isHeader = true })
+    table.insert(STUB.quests, { title = "Red Silk Bandanas", questID = 1001, level = 17 })
+    table.insert(STUB.quests, { title = "The Captain's Head", questID = 1004, level = 18, complete = true })
+    STUB.objectives[1001] = { { text = "Red Silk Bandana: 3/10", type = "item", numFulfilled = 3, numRequired = 10 } }` }).login().advance(9);
+  vm.slash('route');
+  // Inside: no map position.
+  vm.run('STUB.instance = { name = "The Deadmines", type = "party" }; STUB.player.map = nil; STUB.FireEvent("ZONE_CHANGED_NEW_AREA")');
+  vm.advance(3);
+  vm.run('NS.Route.Build(); NS.Route.Draw()');
+  const strip = s => s.replace(/\|c[0-9a-f]{8}|\|r/g, '');
+  assert.equal(strip(vm.evaluate('SpellmindRoute.now:GetText()')), 'In The Deadmines: 2 things to do here');
+  assert.equal(vm.evaluate('SpellmindRoute.awayLabel:GetText()'), 'This run');
+  const lines = vm.json('(function() local t = {} for _, l in ipairs(SpellmindRoute.away) do if l.shown then t[#t + 1] = l:GetText() end end return t end)()').map(strip);
+  assert.deepEqual(lines, [
+    'Red Silk Bandanas: Red Silk Bandana: 3/10 (Defias Pirate)',
+    'Done: The Captain\'s Head (turn in outside to Gryan Stoutmantle)',
+    'Pick up Greenskin\'s Request from Captain Greenskin',
+    '1 quest to turn in outside after the run',
+  ]);
+  // The bandanas looted: the count moves without a rebuild.
+  vm.run('STUB.objectives[1001][1].numFulfilled = 4; STUB.objectives[1001][1].text = "Red Silk Bandana: 4/10"; STUB.FireEvent("QUEST_LOG_UPDATE")');
+  assert.match(strip(vm.evaluate('SpellmindRoute.away[1]:GetText()')), /4\/10/);
+});
+
 test('planning a dungeon: a Back to questing button in the window; questing: none (the player, 2026-11-28)', () => {
   const vm = newVM({ before: ZONE + PREP }).login().advance(9);
   vm.slash('route');

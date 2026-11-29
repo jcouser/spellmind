@@ -978,6 +978,99 @@ function RT.SetMode(mode, name, label)
 	RT.Refresh()
 end
 
+-- In a dungeon (the player, 2026-11-29: "something more than this while in the dungeon would be good"):
+-- the game gives no position there, so no steps; instead this run's list. Its quests in the log and
+-- what's left of each (an item's droppers named), what's picked up inside and after what, the items a
+-- boss drops that start a quest, what's handed in inside, and how many wait outside after the run.
+-- { name, left (things still to do here), lines = { text } }, or nil outside a dungeon.
+function RT.RunList(name)
+	if type(name) ~= "string" or name == "" or not DG() then return nil end
+	local Q = L()
+	local want = DG().Norm(name)
+	local area = DG().AreaOf and DG().AreaOf(name)
+	local out = { name = name, left = 0, lines = {} }
+	local function RunLine(t) out.lines[#out.lines + 1] = t end
+	local function Dim(t) return "|cff888888" .. t .. "|r" end
+	local outside = 0
+	-- Who drops an item, by its name: "Highland Horror".
+	local function Droppers(id, itemName)
+		if not Q or not Q.Item then return nil end
+		local o = Try(Q.Quest.objectives, id)
+		for _, c in ipairs(type(o) == "table" and type(o[3]) == "table" and o[3] or {}) do
+			local iid = type(c) == "table" and c[1]
+			if iid and Try(Q.Item.name, iid) == itemName then
+				local names = {}
+				for _, npc in ipairs(type(Q.Item.npcDrops) == "function" and Try(Q.Item.npcDrops, iid) or {}) do
+					local n = Q.Npc and Try(Q.Npc.name, npc)
+					if type(n) == "string" and #names < 2 then names[#names + 1] = n end
+				end
+				return #names > 0 and table.concat(names, ", ") or nil
+			end
+		end
+	end
+	-- This dungeon's quests in the log.
+	local ids = {}
+	for id, q in pairs(ReadLog()) do
+		local d = RT.DungeonOf(id)
+		local zone = Q and tonumber((Try(Q.Quest.zoneOrSort, id)))
+		if (d and DG().Norm(d) == want) or (area and zone == area) then ids[#ids + 1] = { id = id, title = q.title or ("quest " .. id) } end
+	end
+	table.sort(ids, function(a, b) return a.title < b.title end)
+	for _, q in ipairs(ids) do
+		if Complete(q.id) then
+			local fin = Q and RT.TurnIn(Q, q.id, -1)
+			local inside = not fin or not fin.zone or (DG().DungeonAt and DG().DungeonAt(fin.zone))
+			if inside then
+				out.left = out.left + 1
+				RunLine("|cffffd100" .. ns.Escape(q.title) .. ":|r turn in here" .. (fin and fin.name and (" to " .. ns.Escape(fin.name)) or ""))
+			else
+				outside = outside + 1
+				RunLine("|cff19ff19Done:|r " .. ns.Escape(q.title) .. Dim(" (turn in outside" .. (fin and fin.name and (" to " .. ns.Escape(fin.name)) or "") .. ")"))
+			end
+		else
+			out.left = out.left + 1
+			local bits = {}
+			for _, o in ipairs(Try(C_QuestLog.GetQuestObjectives, q.id) or {}) do
+				if type(o) == "table" and not o.finished then
+					local text = tostring(o.text or "")
+					local from = o.type == "item" and Droppers(q.id, (text:gsub("%s*:?%s*%d+%s*/%s*%d+%s*$", ""))) or nil
+					bits[#bits + 1] = ns.Escape(text) .. (from and Dim(" (" .. ns.Escape(from) .. ")") or "")
+				end
+			end
+			RunLine("|cffffd100" .. ns.Escape(q.title) .. ":|r " .. (#bits > 0 and table.concat(bits, ", ") or "to do"))
+		end
+	end
+	-- Picked up inside: the dungeon's quests whose giver has no spot outside, and those an item starts.
+	local qs = DG().Quests and DG().Quests(name)
+	for _, p in ipairs(qs and qs.pickup or {}) do
+		-- (A giver Questie has in a zone outside, with no spot, isn't inside: the review, 2026-11-28.)
+		local gz = Q and not p.spot and RT.GiverZone(Q, p.id)
+		local outdoor = gz and gz.zone and not (DG().DungeonAt and DG().DungeonAt(gz.zone)) and gz.zone ~= area
+		if not p.at and not p.spot and not outdoor and not Have(p.id) and not Done(p.id) then
+			local starter = Q and type(p.from) == "string" and p.from:find("^an item") and RT.Starter(Q, p.id)
+			if starter then
+				out.left = out.left + 1
+				RunLine("Loot " .. ns.Escape(starter.item) .. (starter.from and (" from " .. ns.Escape(starter.from)) or "") .. " to start " .. ns.Escape(p.name))
+			else
+				out.left = out.left + 1
+				local giver = type(p.from) == "string" and p.from:gsub(",.*$", "") or nil
+				RunLine("Pick up " .. ns.Escape(p.name) .. (giver and giver ~= "" and (" from " .. ns.Escape(giver)) or "")
+					.. (p.after and Dim(" (after " .. ns.Escape(p.after) .. ")") or ""))
+			end
+		end
+	end
+	if outside > 0 then RunLine(Dim(outside .. (outside == 1 and " quest" or " quests") .. " to turn in outside after the run")) end
+	return out
+end
+
+-- No position: in a dungeon, its run's list (RT.RunList).
+local function Nowhere(route)
+	route.nowhere = true
+	local inst = DG() and DG().Here and DG().Here()
+	if inst then route.run = RT.RunList(inst.name) end
+	return route
+end
+
 function RT.Build()
 	if RT.Mode() == "dungeon" then return RT.BuildPrep(select(2, RT.Mode())) end
 	if RT.Mode() == "class" then return RT.BuildClass(select(2, RT.Mode())) end
@@ -987,7 +1080,7 @@ function RT.Build()
 	R.routeReplan = nil
 	local route = { stops = {}, elsewhere = {}, later = {}, built = GetTime() }
 	R.route = route
-	if not here then route.nowhere = true; return route end
+	if not here then return Nowhere(route) end
 	route.zone, route.map, route.area = here.zone, here.map, here.area
 	-- Arrived in the zone the player chose: the choice is done, the route plans its quests.
 	RT.LoadAim()
@@ -3108,6 +3201,12 @@ local function Names(goals, max)
 	return table.concat(out, ", ") .. (n > #out and (", +" .. (n - #out)) or "")
 end
 function RT.AwayLines(route)
+	-- In a dungeon: this run's list instead.
+	if route.run then
+		local out = {}
+		for k, l in ipairs(route.run.lines) do if k <= RT.AWAY_LINES then out[k] = l end end
+		return out
+	end
 	local zones, unplaced = {}, {}
 	for zone, goals in pairs(route.elsewhere or {}) do
 		if zone == "" then unplaced = goals else zones[#zones + 1] = { zone = zone, goals = goals } end
@@ -3224,7 +3323,17 @@ function RT.Draw()
 	f.step:SetText(going and "" or RT.LeftText())
 	local groups = cur and RT.Groups(cur) or {}
 	local sub
+	-- In a dungeon, the run's list read again at each draw: the quest log's counts move as you go.
 	if route.nowhere then
+		local inst = DG() and DG().Here and DG().Here()
+		route.run = inst and RT.RunList(inst.name) or nil
+	end
+	if route.nowhere and route.run then
+		local run = route.run
+		f.now:SetText("In |cffffd100" .. ns.Escape(run.name) .. "|r" .. (run.left > 0 and (": " .. run.left .. (run.left == 1 and " thing" or " things") .. " to do here")
+			or (#run.lines > 0 and ": |cff19ff19nothing left to do here|r" or "")))
+		sub = "|cff888888The route's steps wait until you're outside.|r"
+	elseif route.nowhere then
 		f.now:SetText("|cff888888No map position here (an instance or a loading screen): the route waits until you're outside.|r")
 	elseif going then
 		f.now:SetText("|cff19ff19On the way to|r |cffffd100" .. ns.Escape(going.zone) .. "|r |cff888888(your choice)|r")
@@ -3421,6 +3530,7 @@ function RT.Draw()
 	end
 	-- Elsewhere: a gap, its heading, its lines.
 	f.awayLabel:ClearAllPoints()
+	f.awayLabel:SetText(route.run and "This run" or "Elsewhere")
 	if #away > 0 then
 		y = y - 14
 		f.awayLabel:SetPoint("TOPLEFT", f.content, "TOPLEFT", 14 - 8, y - top)
@@ -4621,7 +4731,7 @@ function RT.BuildPrep(name)
 	local here = RT.Here()
 	local route = { stops = {}, elsewhere = {}, later = {}, built = GetTime(), prep = name }
 	R.route = route
-	if not here then route.nowhere = true; return route end
+	if not here then return Nowhere(route) end
 	route.zone, route.map, route.area = here.zone, here.map, here.area
 	local Q = L()
 	route.db = Q ~= nil
@@ -4717,7 +4827,7 @@ function RT.BuildClass(id)
 	R.route = route
 	local _, _, label = RT.Mode()
 	route.classLine = label or ("quest " .. tostring(id))
-	if not here then route.nowhere = true; return route end
+	if not here then return Nowhere(route) end
 	route.zone, route.map, route.area = here.zone, here.map, here.area
 	local Q = L()
 	route.db = Q ~= nil

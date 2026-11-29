@@ -510,6 +510,40 @@ const MORE = `
   Q[714] = { name = "Murloc Fins", zone = 40, level = 16, npc = 810 }
   Q[715] = { name = "The Defias Lair", zone = 40, level = 22, req = 20, npc = 810 }`;
 
+test('Where next counts what a zone\'s quests open: the follow-ups after them, and quests at the level its XP takes you to (the player, 2026-11-28: Hillsbrad\'s "3 quests")', () => {
+  const vm = newVM({ before: ZONE + MORE + `
+    local Q = STUB.qdb.quests
+    Q[716] = { name = "Stew Follow-Up", zone = 40, level = 15, npc = 810, single = { 713 } }
+    Q[717] = { name = "Further Follow-Up", zone = 40, level = 16, npc = 810, single = { 716 } }
+    Q[718] = { name = "At Seventeen", zone = 40, level = 17, req = 17, npc = 810 }
+    Q[719] = { name = "Out of Reach", zone = 40, level = 25, req = 25, npc = 810 }
+    -- Westfall's quests worth enough to take a level 15 at 2,944 / 14,400 past 17.
+    LibQuestieDB.Support.Get = function(name) if name == "QuestXP" then return { db = {
+      [712] = { 14, 9000 }, [713] = { 15, 9000 }, [714] = { 16, 9000 }, [716] = { 15, 9000 }, [717] = { 16, 9000 } } } end end` }).login().advance(9);
+  // Level 15 with 11,456 to go, then 16,000 for 16, 17,700 for 17: 45,000 more is level 17.
+  assert.equal(vm.num('NS.Route.LevelAfter(45000)'), 17);
+  assert.equal(vm.num('NS.Route.LevelAfter(100)'), 15);
+  const west = vm.json('(function() for _, z in ipairs(NS.Route.Zones(true)) do if z.zone == "Westfall" then return { q = z.quests, after = z.after, text = NS.Route.WhereText(z) } end end end)()');
+  assert.equal(west.q, 3, 'open now: the stew, the golems, the fins');
+  assert.equal(west.after, 3, 'after them: both follow-ups, and the one at 17 their XP takes you to; not the one at 25');
+  assert.match(west.text.replace(/\|c[0-9a-f]{8}|\|r/g, ''), /^3 quests to pick up, \+3 after them · ~/, west.text);
+  const zones = JSON.parse(vm.evaluate('NS.State.JSON.encode(NS.Route.ZonesPart())'));
+  assert.equal(zones.find(z => z.zone === 'Westfall').opensAfter, 3, 'the AI has it too');
+});
+
+test('XP an hour: a kill quest\'s kills take time (RT.KILL_SECONDS): a kill-heavy quest isn\'t free XP', () => {
+  const vm = newVM({ before: ZONE + `
+    STUB.qdb.npcs[800].lvl = 15
+    LibQuestieDB.Npc.minLevel = function(id) local n = STUB.qdb.npcs[id]; return n and n.lvl end
+    LibQuestieDB.Npc.maxLevel = function(id) local n = STUB.qdb.npcs[id]; return n and n.lvl end
+    STUB.objectives[700][1].type = "monster"` }).login().advance(9);
+  vm.run('NS.Route.Build()');
+  const withKills = vm.json('NS.Route.RoutePace()');
+  vm.run('NS.Route.KILL_SECONDS = 0');
+  const free = vm.json('NS.Route.RoutePace()');
+  assert.ok(withKills < free, `${withKills} < ${free}`);
+});
+
 test('Where next: the zones by quests left for this character and the time to get there; the AI has it too', async () => {
   const vm = newVM({ before: ZONE + MORE }).login().advance(9);
   const zones = JSON.parse(vm.evaluate('NS.State.JSON.encode(NS.Route.ZonesPart())'));

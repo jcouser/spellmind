@@ -1546,6 +1546,7 @@ end
 -- The kills a quest asks: in the log, what's left of its objectives (an item takes RT.DROP_KILLS kills);
 -- else a guess per objective. With the mobs' levels (QuestieDB's), the kill XP: { xp, kills }.
 RT.KILL_GUESS, RT.DROP_GUESS, RT.DROP_KILLS = 8, 6, 1.5
+RT.KILL_SECONDS = 20 -- a kill's time, on average: finding it, the fight, looting (the player, 2026-11-28: XP an hour)
 RT.killFacts = {}
 function RT.KillXP(Q, id, level, inLog)
 	if not Q or not id or id <= 0 then return 0, 0 end
@@ -1599,6 +1600,29 @@ function RT.KillXP(Q, id, level, inLog)
 	return math.floor(kills * each), kills
 end
 
+-- The XP from one level to the next, as Classic has it (1 to 60); the game's own for the level the
+-- character is at scales it, should WoW Forever's differ.
+RT.XP_TO_LEVEL = { 400, 900, 1400, 2100, 2800, 3600, 4500, 5400, 6500, 7600, 8800, 10100, 11400, 12900, 14400, 16000,
+	17700, 19400, 21300, 23200, 25200, 27300, 29400, 31700, 34000, 36400, 38900, 41400, 44300, 47400, 50800, 54500, 58600,
+	62800, 67100, 71600, 76100, 80800, 85700, 90700, 95800, 101000, 106300, 111800, 117500, 123200, 129100, 135100, 141200,
+	147500, 153900, 160400, 167100, 173900, 180800, 187900, 195000, 202300, 209800 }
+RT.WHERE_SOON = 2 -- Where next counts quests opening up to this many levels on, when the zone's XP gets you there
+-- The level xp more XP takes the character to.
+function RT.LevelAfter(xp)
+	local level = Level()
+	local cur, max = tonumber((Try(UnitXP, "player"))) or 0, tonumber((Try(UnitXPMax, "player"))) or 0
+	local base = RT.XP_TO_LEVEL[level]
+	if max <= 0 then max = base or 0 end
+	if max <= 0 then return level end
+	local scale = base and max / base or 1
+	local left, g, l = math.max(1, max - cur), tonumber(xp) or 0, level
+	while g >= left and l < 60 do
+		g, l = g - left, l + 1
+		left = (RT.XP_TO_LEVEL[l] or left) * scale
+	end
+	return l
+end
+
 -- "~12.4k XP/hr", "~950 XP/hr".
 function RT.PerHour(n)
 	n = tonumber(n)
@@ -1639,7 +1663,8 @@ function RT.RoutePace(route)
 	if not route or not route.stops or #route.stops == 0 or not route.xp then return nil end
 	local here = route.here or RT.Here()
 	local speed = RT.Speed()
-	local seen, xp, n = {}, 0, 0
+	local Q, level = L(), Level()
+	local seen, xp, n, killMin = {}, 0, 0, 0
 	local yards, prev, maps = 0, route.start, 0
 	for _, st in ipairs(route.stops) do
 		if not RT.StopDone(st) and not RT.Skipped(st) then
@@ -1648,6 +1673,8 @@ function RT.RoutePace(route)
 					seen[g.q] = true
 					n = n + 1
 					xp = xp + (route.xp[g.q] or 0) + (route.kxp and route.kxp[g.q] or 0)
+					local _, kills = RT.KillXP(Q, g.q, level, Have(g.q))
+					killMin = killMin + (kills or 0) * RT.KILL_SECONDS / 60
 				end
 			end
 			if prev and here and (st.map or route.map) == (prev.map or route.map) then yards = yards + RT.Yards(prev, st, here)
@@ -1656,7 +1683,7 @@ function RT.RoutePace(route)
 		end
 	end
 	if n == 0 or xp <= 0 then return nil end
-	local minutes = yards * RT.PATH_FACTOR / speed / 60 + maps * RT.MAP_MINUTES + n * RT.QUEST_MINUTES
+	local minutes = yards * RT.PATH_FACTOR / speed / 60 + maps * RT.MAP_MINUTES + n * RT.QUEST_MINUTES + killMin
 	return minutes > 0 and xp / minutes * 60 or nil
 end
 RT.MAP_MINUTES = 5 -- a stop on another map: this long to get there, in the route's pace
@@ -1724,7 +1751,7 @@ RT.LOW_LATER = 1.5 -- its stops' way this much dearer in the order: later
 -- way through its own stops (those with only its goals) less the way straight past them.
 function RT.Worth(stops, start, here, level)
 	local Q = L()
-	local xp, own, mins, kxp = {}, {}, {}, {}
+	local xp, own, mins, kxp, kills = {}, {}, {}, {}, {}
 	local speed = RT.Speed()
 	for k, st in ipairs(stops) do
 		local qs = {}
@@ -1740,13 +1767,13 @@ function RT.Worth(stops, start, here, level)
 			if not xp[q] and q ~= 0 then
 				local ql = Q and tonumber((Try(Q.Quest.questLevel, q))) or nil
 				xp[q] = RT.QuestXP(q, level, ql)
-				kxp[q] = Q and RT.KillXP(Q, q, level, Have(q)) or 0
+				if Q then kxp[q], kills[q] = RT.KillXP(Q, q, level, Have(q)) else kxp[q] = 0 end
 			end
 		end
 	end
 	local totalXP, totalMin = 0, 0
 	for q, x in pairs(xp) do
-		mins[q] = (own[q] or 0) * RT.PATH_FACTOR / speed / 60 + RT.QUEST_MINUTES
+		mins[q] = (own[q] or 0) * RT.PATH_FACTOR / speed / 60 + RT.QUEST_MINUTES + (kills[q] or 0) * RT.KILL_SECONDS / 60
 		-- Its kills' XP too (the player, 2026-11-28: XP an hour, stage 1).
 		totalXP, totalMin = totalXP + x + (kxp[q] or 0), totalMin + mins[q]
 	end
@@ -1761,7 +1788,7 @@ function RT.Worth(stops, start, here, level)
 	end
 	local low = {}
 	for q, x in pairs(xp) do
-		local walk = mins[q] - RT.QUEST_MINUTES
+		local walk = mins[q] - RT.QUEST_MINUTES - (kills[q] or 0) * RT.KILL_SECONDS / 60
 		if avg > 0 and (x + (kxp[q] or 0)) / mins[q] < avg * RT.LOW_SHARE and walk >= RT.LOW_MINUTES and not class[q] and not ups[q] then low[q] = true end
 	end
 	return xp, low, ups, kxp
@@ -2005,30 +2032,46 @@ function RT.Zones(fresh)
 	local zones = {}
 	local function Zone(area)
 		local z = zones[area]
-		if not z then z = { area = area, quests = 0, inLog = 0, value = 0, xp = 0, givers = {} }; zones[area] = z end
+		if not z then z = { area = area, quests = 0, after = 0, inLog = 0, value = 0, xp = 0, mins = 0, ids = {}, givers = {} }; zones[area] = z end
 		return z
 	end
-	-- To pick up: the same rules as the route's own pick ups.
+	-- To pick up: the same rules as the route's own pick ups. And those that open after them (the
+	-- player, 2026-11-28: Hillsbrad's "3 quests" left out the chains they start and the quests a level
+	-- or two up): a follow-up whose quests before it are counted, or one that opens at a level the
+	-- zone's XP gets you to (RT.Soon, below). Each quest's time: RT.QUEST_MINUTES and its kills.
+	local soon = {} -- by area: { { id, f } } that open later
+	local function Count(z, id, f, later)
+		local kxp, kills = RT.KillXP(Q, id, level, false)
+		z.xp = z.xp + RT.QuestXP(id, level, f.ql) + kxp
+		z.mins = z.mins + RT.QUEST_MINUTES + kills * RT.KILL_SECONDS / 60
+		z.low, z.high = math.min(z.low or f.ql, f.ql), math.max(z.high or f.ql, f.ql)
+		z.ids[id] = true
+		if later then z.after = z.after + 1 else
+			z.quests = z.quests + 1
+			-- A quest a few levels below gives less.
+			z.value = z.value + (f.ql >= level - 2 and 1 or 0.6)
+			z.givers[#z.givers + 1] = { f.giver.x, f.giver.y, f.giver.name }
+		end
+	end
 	for area, ids in pairs(index) do
 		for _, id in ipairs(ids) do
 			local f = Facts(Q, id)
-			if not log[id] and f.req <= level and f.ql >= level - RT.BELOW and f.ql <= level + RT.Above()
+			if not log[id] and f.req <= level + RT.WHERE_SOON and f.ql >= level - RT.BELOW and f.ql <= level + RT.Above() + RT.WHERE_SOON
 				and not Done(id) and known[id] ~= false and not RT.Hidden(id) and not RT.NotOffered(id)
-				and DG().Fits(Q, id, ctx, Has) and #DG().Missing(id) == 0 then
+				and DG().Fits(Q, id, ctx, Has) then
 				if f.giver == nil then
 					local _, friendly, spot = DG().Giver(Q, id)
 					f.giver, f.friendly = spot or false, friendly
 				end
 				local mine = not f.friendly or not faction or tostring(f.friendly):find(faction, 1, true)
 				if f.giver and mine and f.giver.zone == area then
-					local z = Zone(area)
-					z.quests = z.quests + 1
-					-- A quest a few levels below gives less.
-					z.value = z.value + (f.ql >= level - 2 and 1 or 0.6)
-					-- Its XP, its reward and its kills (the player, 2026-11-28: XP an hour).
-					z.xp = z.xp + RT.QuestXP(id, level, f.ql) + RT.KillXP(Q, id, level, false)
-					z.low, z.high = math.min(z.low or f.ql, f.ql), math.max(z.high or f.ql, f.ql)
-					z.givers[#z.givers + 1] = { f.giver.x, f.giver.y, f.giver.name }
+					local miss = DG().Missing(id)
+					if f.req <= level and f.ql <= level + RT.Above() and #miss == 0 then
+						Count(Zone(area), id, f, false)
+					else
+						soon[area] = soon[area] or {}
+						table.insert(soon[area], { id = id, f = f, miss = miss })
+					end
 				end
 			end
 		end
@@ -2043,7 +2086,30 @@ function RT.Zones(fresh)
 			if area and area > 0 then
 				local z = Zone(area)
 				z.inLog, z.value = z.inLog + 1, z.value + 1
-				z.xp = z.xp + RT.QuestXP(id, level, ql) + (Complete(id) and 0 or RT.KillXP(Q, id, level, true))
+				local kxp, kills = 0, 0
+				if not Complete(id) then kxp, kills = RT.KillXP(Q, id, level, true) end
+				z.xp = z.xp + RT.QuestXP(id, level, ql) + kxp
+				z.mins = z.mins + RT.QUEST_MINUTES + kills * RT.KILL_SECONDS / 60
+				z.ids[id] = true
+			end
+		end
+	end
+	-- What opens after: a few passes, each counting the follow-ups whose quests before it are counted
+	-- (or in the log), and the quests open by the level the zone's XP so far gets you to.
+	for area, list in pairs(soon) do
+		local z = zones[area]
+		if z then
+			for _ = 1, RT.CHAIN_PASSES do
+				local added = false
+				local reach = RT.LevelAfter(z.xp)
+				for _, s in ipairs(list) do
+					if not z.ids[s.id] and s.f.req <= reach and s.f.ql <= reach + RT.Above() then
+						local ok = true
+						for _, p in ipairs(s.miss) do if not z.ids[p] and not log[p] then ok = false end end
+						if ok then Count(z, s.id, s.f, true); added = true end
+					end
+				end
+				if not added then break end
 			end
 		end
 	end
@@ -2081,8 +2147,8 @@ function RT.Zones(fresh)
 			z.rate = z.value / ((z.quests + z.inLog) * RT.QUEST_MINUTES + (travel or RT.SEA_MINUTES))
 			-- XP an hour: its quests' XP over the same time (Where next is ranked by it; rate stays the
 			-- detour's measure).
-			z.xph = z.xp / ((z.quests + z.inLog) * RT.QUEST_MINUTES + (travel or RT.SEA_MINUTES)) * 60
-			z.givers = nil
+			z.xph = z.mins > 0 and z.xp / (z.mins + (travel or RT.SEA_MINUTES)) * 60 or nil
+			z.givers, z.ids = nil, nil
 			if isHere then mine = z else others[#others + 1] = z end
 		end
 	end
@@ -2113,6 +2179,7 @@ function RT.ZonesPart()
 	for _, z in ipairs(list) do
 		out[#out + 1] = O("zone", z.zone, "here", z.here, "toPickUp", z.quests, "inLog", z.inLog,
 			"xpPerHour", z.xph and math.floor(z.xph) or nil,
+			"opensAfter", (z.after or 0) > 0 and z.after or nil,
 			"levels", z.low and DG().Range(z.low, z.high) or nil, "minutesAway", (not z.here) and z.minutes or nil,
 			"via", (not z.here) and z.via or nil)
 	end
@@ -2133,6 +2200,8 @@ end
 function RT.WhereText(z)
 	local bits = {}
 	if z.quests > 0 then bits[#bits + 1] = z.quests .. (z.quests == 1 and " quest" or " quests") .. " to pick up" end
+	-- The quests they open, and the ones the zone's XP gets you to (the player, 2026-11-28).
+	if (z.after or 0) > 0 then bits[#bits + 1] = "+" .. z.after .. " after them" end
 	if z.inLog > 0 then bits[#bits + 1] = z.inLog .. " in your log" end
 	-- (the player, 2026-11-19: Ashenvale's "about 12 min away" didn't say it's over the sea)
 	local how = z.how == "fly" and " away by flight" or (z.how == "hearth" and " away by hearthstone")

@@ -32,7 +32,7 @@ Upload `Spellmind-<version>.zip` from the GitHub release, the same file, unchang
 
 ## Description
 
-As published (Markdown), 2026-11-14; the quest route added for 0.5.0 (2026-11-19) and described in full after its release (2026-11-20); class quests for 0.6.0; shared roads and a step per item for 0.6.5 (2026-11-21); the Linux app and "Check shared roads now" for 0.6.7 (2026-11-25); dungeons in Where next, dungeon quests kept for the run and the dimmed steps for 0.7.0 (2026-11-28). Paste it into the project's description by hand. Keep it to what the addon does; anything that needs the app says so. The images come from this repository (raw.githubusercontent.com); renaming or moving one in docs/images breaks it here.
+As published (Markdown), 2026-11-14; the quest route added for 0.5.0 (2026-11-19) and described in full after its release (2026-11-20); class quests for 0.6.0; shared roads and a step per item for 0.6.5 (2026-11-21); the Linux app and "Check shared roads now" for 0.6.7 (2026-11-25); dungeons in Where next, dungeon quests kept for the run and the dimmed steps for 0.7.0 (2026-11-28); XP on the steps, the pace, Where next by XP an hour and the dungeon run for 0.8.0 (2026-11-29). Paste it into the project's description by hand. Keep it to what the addon does; anything that needs the app says so. The images come from this repository (raw.githubusercontent.com); renaming or moving one in docs/images breaks it here.
 
 > **Spellmind** is a companion for **WoW Forever** that knows your character as you play: your quests, gear, bags, talents, spells and professions. It plans your quest route on the roads players really walk, tells you what to do next, and with the free Spellmind app, it becomes an **AI chatbot** you can ask anything about your character, right in the game.
 >
@@ -57,7 +57,7 @@ As published (Markdown), 2026-11-14; the quest route added for 0.5.0 (2026-11-19
 >
 > ### On your screen
 >
-> - **The route window:** your current step, then the next ones, numbered as on the map, each with what else is done at the same spot. It stays on screen through reloads, where you put it.
+> - **The route window:** your current step, then the next ones, numbered as on the map, each with what else is done at the same spot and each quest's XP. At the bottom, what you're earning an hour, when you'll level, and the route's own estimate. It stays on screen through reloads, where you put it.
 > - **The arrow:** points to your next step with the yards to it, along the roads players walk rather than through a wall or a mountain.
 > - **The world map:** numbered steps, each objective's area shaded, and a line from you through them.
 > - **The minimap:** the current step and the next one, with thin lines to them.
@@ -67,7 +67,7 @@ As published (Markdown), 2026-11-14; the quest route added for 0.5.0 (2026-11-19
 >
 > ### Where next, and the way there
 >
-> - **When a zone runs dry,** Spellmind ranks the best zones for your level by the quests actually left for you there, and the time to get there. Dungeons with quests for you are suggested too.
+> - **When a zone runs dry,** Spellmind ranks the best zones for your level by the XP an hour their quests give you (the quests they lead to and those that open as you level included), against the time to get there. Dungeons with quests for you are suggested too.
 > - **Pick one, and the route takes you there,** holding to it through the zones on the way until you arrive. "Quest here instead" changes your mind.
 > - **The way there, leg by leg:** the flight paths you know, the roads between zones, the tram, the boats and your hearthstone. The arrow and the map follow them.
 >
@@ -77,6 +77,7 @@ As published (Markdown), 2026-11-14; the quest route added for 0.5.0 (2026-11-19
 >
 > - **Ready for a dungeon:** pick a dungeon on the Route tab or from **Where next** (it suggests the ones at your level with quests for you), and Spellmind routes you through its quests and the questlines that open them, across zones, to its door. It knows every WoW Forever dungeon's way in, what you pick up or hand in during the run, which quests start from an item a boss drops, and what has to wait for what. **Back to questing** in the route window takes you back.
 > - **Dungeon quests stay in the dungeon:** while you quest, a quest done in a run is never a stop out in the zone. It waits under Elsewhere, "In a run of …", and its turn-in comes back on the route once it's done.
+> - **Inside a dungeon:** the game gives no position there, so the route window lists the run instead: its quests and what's left of each, what to pick up inside, the items a boss drops that start a quest, and what to hand in before you leave.
 > - **What comes first:** a step that waits on an earlier one is dimmed on your maps, with "After step N" on it, and a quest you can't take yet is never sent as a pick up.
 > - **Your class quests:** the questlines for your class, wherever they start, one per level milestone (the versions from other races' starting areas fold under yours). The Quests tab and the Route tab list them with the step you're on; **Route** plans the way through one, across zones. A nudge says when a new one opens at your level.
 > - **Roads every player walks:** as you go, Spellmind remembers the ground you walk, so the arrow and the lines follow real paths: along a road as far as it helps, straight across where it's open, round the walls in a city. With the free app, everyone's walking is merged into shared roads that every player's route follows, and they're in every release too. Only squares crossed are shared (no times, no character, no account, and a crossing only once 2 players walked it); "Share the ground I walk" on the Route tab turns it off.

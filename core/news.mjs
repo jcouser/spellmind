@@ -149,6 +149,23 @@ export const NEWS = Object.freeze([
       'Every WoW Forever dungeon quest was checked against hand-made data: givers and turn-ins that are outside are said there, with their zone.',
     ]),
   }),
+  Object.freeze({
+    version: '0.8.0',
+    headline: 'Level smarter',
+    tagline: 'Spellmind now counts XP: what every quest gives, how fast you\'re earning, and which zone pays best for your time.',
+    features: Object.freeze([
+      Object.freeze({ title: 'XP on every step', text: 'Each pick up and turn-in on your route says its XP, and the route window shows what you\'re earning an hour and when you\'ll level.' }),
+      Object.freeze({ title: 'Where next, by XP an hour', text: 'Zones are ranked by the XP an hour their quests give you, with the trip there, counting the quests they lead to and those that open as you level.' }),
+      Object.freeze({ title: 'A dungeon, step by step', text: 'Inside a dungeon the route window lists its quests and what\'s left, what to pick up inside, the items a boss drops that start a quest, and what to hand in before you leave.' }),
+      Object.freeze({ title: 'Roads, not mountains', text: 'The line follows a road walked all the way, round the mountains, instead of a straight line over them.' }),
+    ]),
+    note: 'Works best with Questie installed. The XP figures are estimates while Spellmind learns how you play.',
+    changes: Object.freeze([
+      'The "Spellmind picks" box at a reward choice shows its stat changes in colour again, not as codes.',
+      '"Worth skipping?" counts the XP and the time of a quest\'s kills too.',
+      'Where next says how many quests a zone opens after the ones you can take now: "3 quests to pick up, +5 after them".',
+    ]),
+  }),
 ]);
 
 const parts = (v) => String(v ?? '').split('.').map((n) => parseInt(n, 10) || 0);

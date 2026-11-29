@@ -27,7 +27,7 @@ WL.TITLE = "Welcome to Spellmind"
 WL.INTRO = "Your companion for WoW Forever. It knows your character as you play, and says what to do next."
 -- The welcome shows the highlights of every version after this one (the last that players had): set it
 -- to the version before the one being published (docs/releasing.md).
-WL.FRESH_SINCE = "0.6.8"
+WL.FRESH_SINCE = "0.7.0"
 WL.TRY_ALWAYS = "route" -- the welcome's Try it now when nothing is new
 -- What's always there, after what's new. The quest route since 0.5.0 (published 2026-11-20): once it's no
 -- longer new, a new player still meets it here.
@@ -184,6 +184,21 @@ WL.NEWS = {
 			"A quest done in another zone is listed under that zone, not \"No known spot\".",
 			"A quest started by an item is placed where that item drops, when your map shows it.",
 			"Every WoW Forever dungeon quest was checked against hand-made data: givers and turn-ins that are outside are said there, with their zone.",
+		} },
+	{ version = "0.8.0", try = "route",
+		headline = "Level smarter",
+		tagline = "Spellmind now counts XP: what every quest gives, how fast you're earning, and which zone pays best for your time.",
+		features = {
+			{ icon = "Interface\\Icons\\INV_Misc_Book_09", title = "XP on every step", text = "Each pick up and turn-in on your route says its XP, and the route window shows what you're earning an hour and when you'll level." },
+			{ icon = "Interface\\Icons\\Spell_Arcane_PortalStormWind", title = "Where next, by XP an hour", text = "Zones are ranked by the XP an hour their quests give you, with the trip there, counting the quests they lead to and those that open as you level." },
+			{ icon = "Interface\\Icons\\INV_Misc_Key_03", title = "A dungeon, step by step", text = "Inside a dungeon the route window lists its quests and what's left, what to pick up inside, the items a boss drops that start a quest, and what to hand in before you leave." },
+			{ icon = "Interface\\Icons\\Ability_Hunter_Pathfinding", title = "Roads, not mountains", text = "The line follows a road walked all the way, round the mountains, instead of a straight line over them." },
+		},
+		note = "Works best with Questie installed. The XP figures are estimates while Spellmind learns how you play.",
+		changes = {
+			"The \"Spellmind picks\" box at a reward choice shows its stat changes in colour again, not as codes.",
+			"\"Worth skipping?\" counts the XP and the time of a quest's kills too.",
+			"Where next says how many quests a zone opens after the ones you can take now: \"3 quests to pick up, +5 after them\".",
 		} },
 }
 

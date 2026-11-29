@@ -59,19 +59,19 @@ Turn it on in the **Route tab** (or `/sm route`). Spellmind plans your leveling 
 
 **On your screen**
 
-- **The route window:** your current step, then the next ones, numbered as on the map, each with what else is done at the same spot ("Also here: 2 to pick up"). It stays on screen through reloads, where you put it and at the size you left it, and folds down to the current step alone.
-- **The arrow:** points to your next step with the yards to it, along the roads you've walked rather than straight through a mountain.
+- **The route window:** your current step, then the next ones, numbered as on the map, each with what else is done at the same spot ("Also here: 2 to pick up") and each quest's XP. At the bottom, what you're earning an hour, when you'll level, and the route's own estimate. It stays on screen through reloads, where you put it and at the size you left it, and folds down to the current step alone.
+- **The arrow:** points to your next step with the yards to it, along the roads you've walked rather than straight through a mountain: a road walked all the way round is followed, not a straight line over the top.
 - **The world map:** numbered steps, the current one gold; each objective's area shaded; a line from you to the current step and on through the rest.
 - **The minimap:** the current step and the next one, with thin lines to them. On the rim with an arrow when it's farther.
 - **When you're there:** inside an objective's area, the arrow says "You're in the area", the minimap shades it faintly, and no line points at its middle.
 
 **Where next, and the way there**
 
-- **When a zone runs dry,** Spellmind ranks the best zones for your level by the quests actually left for you there, and the time to get there.
+- **When a zone runs dry,** Spellmind ranks the best zones for your level by the XP an hour their quests give you (the quests they lead to and those that open as you level included), against the time to get there.
 - **Pick one, and the route takes you there,** holding to it through the zones on the way, and a reload, until you arrive. "Quest here instead" changes your mind.
 - **The way there, leg by leg:** the flight paths you know, the roads between zones, the tram, the boats and your hearthstone. The route window lists the legs, and the arrow and the map follow them.
 
-**Ready for a dungeon:** pick a dungeon on the Route tab, from **Where next** (it suggests the ones at your level with quests for you), or **Route** on the Dungeons tab. Spellmind routes you through its quests and the questlines that open them, across zones, to its door, and the turn-ins after the run. It knows every WoW Forever dungeon's way in, what's picked up or handed in during the run, and what waits for what; while you quest, a dungeon's quests wait under "In a run of …" instead of being stops in the zone. **Back to questing** in the route window takes you back.
+**Ready for a dungeon:** pick a dungeon on the Route tab, from **Where next** (it suggests the ones at your level with quests for you), or **Route** on the Dungeons tab. Spellmind routes you through its quests and the questlines that open them, across zones, to its door, and the turn-ins after the run. It knows every WoW Forever dungeon's way in, what's picked up or handed in during the run, and what waits for what; while you quest, a dungeon's quests wait under "In a run of …" instead of being stops in the zone. **Back to questing** in the route window takes you back. Inside a dungeon, where the game gives no position, the route window lists the run: its quests and what's left of each, what to pick up inside, the items a boss drops that start a quest, and what to hand in before you leave.
 
 **Your class quests:** the questlines for your class (a new form, a pet, a totem, a weapon), wherever they start. The Quests tab and the Route tab list them with the step you're on and where to go, one per level milestone: the versions offered in other races' starting areas fold under your own. **Route** plans the way through one, across zones, by boat and flight path, and the route window points out one that's ready while you quest. A nudge says when a new one opens at your level. Class quests, and quests whose reward is an upgrade for you, are never marked "worth skipping?".
 

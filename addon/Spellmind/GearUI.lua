@@ -95,7 +95,8 @@ function U.ShowPick()
 	local f = U.BuildPick()
 	f.choice = p
 	f.title:SetText("Spellmind picks: " .. ns.Escape(p.name))
-	f.text:SetText(ns.Escape(p.why or ""))
+	-- Spellmind's own words, its colours kept (the player, 2026-11-28: "|cff19ff19+5.4 dps|r" showed as text).
+	f.text:SetText(p.why or "")
 	f:ClearAllPoints()
 	local qf = rawget(_G, "QuestFrame")
 	if type(qf) == "table" and qf.IsShown and qf:IsShown() then f:SetPoint("TOPLEFT", qf, "TOPRIGHT", 6, -40)

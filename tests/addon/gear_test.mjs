@@ -71,6 +71,9 @@ test('the reward pick: turning in with a choice, a box says the likely pick (usa
   assert.ok(vm.outbox().some(o => o.wire.includes("The rewards to choose from are Trogg Mace, Ironband's Gloves, Idol Cloak")));
   vm.run('STUB.FireEvent("QUEST_FINISHED")');
   assert.equal(vm.evaluate('tostring(SpellmindPick.shown)'), 'false');
+  // The why in Spellmind's own colours, not shown as codes (the player, 2026-11-28: "|cff19ff19+5.4 dps|r").
+  vm.run('NS.Gear.PickChoice = function() return { i = 1, name = "Fang", why = "|cff19ff19+5.4 dps|r, |cffff1919-1 Sta|r" } end; NS.GearUI.ShowPick()');
+  assert.equal(vm.evaluate('SpellmindPick.text:GetText()'), '|cff19ff19+5.4 dps|r, |cffff1919-1 Sta|r');
 });
 
 test('the character sheet: a green dot on a slot with an upgrade waiting, orange for low durability; the slot\'s tooltip says why', () => {

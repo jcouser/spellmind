@@ -488,13 +488,30 @@ function G.Way(a, b)
 	if not city and #ends > 0 then
 		local best, cost, prev, steps = Search(false, true)
 		info.walkedCost, info.searched = cost and math.floor(cost + 0.5) or nil, steps
-		if best and cost < straight * R.STRAIGHT_WALKED then
-			info.cost, info.straight, info.limit = math.floor(cost + 0.5), math.floor(straight + 0.5), R.STRAIGHT_WALKED
-			local pts, cells = Points(best, prev)
-			info.road = #cells
-			info.result = "along the ground walked, end to end"
-			G.last = info
-			return pts
+		if best then
+			-- Its length, and how much of it is road (the player, 2026-11-29: the road to Excavation Site:
+			-- Wetlands' way in goes south past it and back up the mountain, 2.8x the straight way): a road,
+			-- however much it bends, is mostly well walked; a trip taken once isn't.
+			local cells, n = {}, best
+			while n do table.insert(cells, 1, n); n = prev[n] end
+			local len, roadLen = 0, 0
+			for k = 2, #cells do
+				local x0, y0 = Center(cells[k - 1])
+				local x1, y1 = Center(cells[k])
+				local d = math.sqrt((x1 - x0) ^ 2 + (y1 - y0) ^ 2)
+				len = len + d
+				if Road(cells[k], L.cells[cells[k]]) then roadLen = roadLen + d end
+			end
+			info.walkedLength, info.roadShare = math.floor(len + 0.5), len > 0 and math.floor(roadLen / len * 100 + 0.5) / 100 or 0
+			if len <= straight * R.STRAIGHT_WALKED and (len == 0 or roadLen / len >= R.ROAD_SHARE_WALKED) then
+				info.cost, info.straight, info.limit = math.floor(cost + 0.5), math.floor(straight + 0.5), R.STRAIGHT_WALKED
+				local pts
+				pts, cells = Points(best, prev)
+				info.road = #cells
+				info.result = "along the ground walked, end to end"
+				G.last = info
+				return pts
+			end
 		end
 	end
 	local best, bestCost, prev, steps = Search(not city)

@@ -2736,6 +2736,29 @@ test('out in the open, a road walked end to end is followed, not left for a stra
   assert.equal(vm.evaluate(`tostring(${way})`), 'nil');
 });
 
+test('a road that goes the other way first (2.5x the straight way, like the one up the mountain to Excavation Site: Wetlands) is followed when it\'s a road, not when it was walked once (the player, 2026-11-29)', () => {
+  const road = (vm, c, times) => {
+    // South first, then west, then north up to the target: about 2.5x the straight way.
+    const leg = [];
+    for (let y = 40; y <= 60; y += 0.5) leg.push([0.40, y / 100]);
+    for (let x = 40; x >= c.x; x -= 0.5) leg.push([x / 100, 0.60]);
+    for (let y = 60; y >= c.y; y -= 0.5) leg.push([c.x / 100, y / 100]);
+    for (let k = 0; k < times; k++) WALK(vm, k % 2 ? [...leg].reverse() : leg);
+  };
+  for (const [times, followed] of [[2, true], [1, false]]) {
+    const vm = session();
+    vm.slash('route');
+    vm.run('STUB.player.resting = false');
+    const c = vm.json('NS.Route.Current()');
+    road(vm, c, times);
+    vm.run('STUB.player.x, STUB.player.y = 0.40, 0.40; NS.R.routeTrailWay = nil; NS.R.routeTrailAt = nil');
+    vm.evaluate(`tostring(NS.Route.TrailBetween(NS.Route.PlayerWorld(), NS.Route.World(1432, ${c.x}, ${c.y})))`);
+    const last = vm.json('{ result = NS.Ground.last.result, share = NS.Ground.last.roadShare, len = NS.Ground.last.walkedLength, straight = NS.Ground.last.straight }');
+    if (followed) assert.equal(last.result, 'along the ground walked, end to end', JSON.stringify(last));
+    else assert.notEqual(last.result, 'along the ground walked, end to end', JSON.stringify(last));
+  }
+});
+
 test('a road walked end to end: its ends walked only once (the last stretch to a way in, walked going in) still join it (the player, 2026-11-29)', () => {
   const vm = session();
   vm.slash('route');

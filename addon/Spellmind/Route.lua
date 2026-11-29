@@ -4998,7 +4998,8 @@ RT.TRAIL_JOIN = 150 -- how far to look for ground walked from where a way starts
 -- anyway), and never one taking you farther than this from the target than you are.
 RT.TRAIL_BACK = 30
 RT.STRAIGHT_OPEN = 1.3
-RT.STRAIGHT_WALKED = 2.2 -- a road walked end to end, out in the open: taken up to this many times the straight way
+RT.STRAIGHT_WALKED = 4 -- a road walked end to end, out in the open: taken up to this many times the straight way (its length)
+RT.ROAD_SHARE_WALKED = 0.6 -- ... when this much of it is road (shared, or walked RT.ROAD_PASSES times)
 RT.ROAD_PASSES = 2 -- walked this many times (or on the shared roads): a road, not a trip taken once
 RT.ONCE_COST = 2 -- in a way over roads, ground walked less than that costs this much more
 -- yards cost: off a trail, and a straight line with no trail. A straight line costs 3 here, not the 2 AzerothGPS

@@ -568,10 +568,11 @@ test('Where next: the zones by quests left for this character and the time to ge
   // Three steps left here: the tracker shows Where next, each line a pin at that zone's quest givers.
   vm.slash('route');
   assert.equal(vm.evaluate('SpellmindRoute.whereLabel:GetText()'), 'Where next');
-  assert.equal(vm.evaluate('SpellmindRoute.where[1].text:GetText()'), '|cffffd100Ironforge:|r 2 quests to pick up · |cff19ff19~7.1k XP/hr|r · about 10 min away');
+  assert.equal(vm.evaluate('SpellmindRoute.where[2].text:GetText()'), '|cffffd100Ironforge:|r 2 quests to pick up · |cff19ff19~7.1k XP/hr|r · about 10 min away');
+  assert.match(vm.evaluate('SpellmindRoute.where[1].text:GetText()').replace(/\|c[0-9a-f]{8}|\|r/g, ''), /^Stay in Loch Modan · ~[\d.]+k XP\/hr here \(next best: Ironforge ~[\d.]+k\)$/, 'staying pays best: said first');
   // A click on a zone: the arrow points the way there (steps still left here), marked; again: back.
   // (The steps here wait: the band says where you're going, and the first line is "Quest here instead".)
-  vm.run('SpellmindRoute.where[2].scripts.OnClick(SpellmindRoute.where[2]); NS.Route.ArrowUpdate()');
+  vm.run('SpellmindRoute.where[3].scripts.OnClick(SpellmindRoute.where[3]); NS.Route.ArrowUpdate()');
   assert.equal(vm.evaluate('SpellmindArrow.text:GetText()'), 'Westfall: Gryan Stoutmantle');
   assert.match(vm.evaluate('SpellmindRoute.now:GetText()'), /On the way to.*Westfall/);
   assert.match(vm.evaluate('SpellmindRoute.where[1].text:GetText()'), /Quest here instead/);
@@ -606,6 +607,26 @@ test('Where next shows with plenty left here, so a zone can be chosen (the playe
   // The chosen one among them, however it ranks.
   vm.run('NS.Route.Aim((function() for _, z in ipairs(NS.R.route.where) do if z.zone == "Westfall" then return z end end end)())');
   assert.match(vm.evaluate('NS.Route.WhereLines(NS.R.route)[1].zone'), /Westfall/);
+});
+
+test('done here, the zone suggested next is locked in once you leave, as if chosen, until you arrive (the player, 2026-11-29: it changed from Desolace to Hillsbrad on the way)', () => {
+  const vm = newVM({ before: ZONE + MORE + `
+    STUB.quests = { { title = "Loch Modan", isHeader = true } }
+    STUB.completed[702], STUB.completed[703], STUB.completed[704] = true, true, true` }).login().advance(9);
+  vm.slash('route');
+  const next = vm.json('NS.Route.WhereLines(NS.R.route)[1].zone');
+  assert.match(vm.evaluate('SpellmindRoute.now:GetText()'), new RegExp(`Done here.*Next:.*${next}`));
+  assert.equal(vm.evaluate('tostring(NS.R.routeAim)'), 'nil', 'still in Loch Modan: only a suggestion');
+  // Off on the way (another zone, not the one suggested): it's where you're going now.
+  const other = next === 'Westfall' ? [1455, 'Ironforge'] : [1436, 'Westfall'];
+  vm.run(`STUB.player.map, STUB.player.zone = ${other[0]}, "${other[1]}"; NS.Route.Build(); NS.Route.Draw()`);
+  assert.notEqual(vm.evaluate('tostring(NS.R.routeAim)'), 'nil');
+  assert.equal(vm.evaluate('tostring(NS.R.routeAimAuto)'), 'true');
+  assert.match(vm.evaluate('SpellmindRoute.now:GetText()').replace(/\|c[0-9a-f]{8}|\|r/g, ''), new RegExp(`On the way to ${next} \\(heading there\\)`));
+  // Arrived: done, the route plans its quests.
+  const there = next === 'Westfall' ? [1436, 'Westfall'] : [1455, 'Ironforge'];
+  vm.run(`STUB.player.map, STUB.player.zone = ${there[0]}, "${there[1]}"; NS.Route.Build()`);
+  assert.equal(vm.evaluate('tostring(NS.R.routeAim)'), 'nil');
 });
 
 test('the zone chosen is kept through a /reload, for that character only', () => {
@@ -657,7 +678,7 @@ test('travel by a flight path the character knows (the player, 2026-11-19): West
   assert.deepEqual([zones[1].minutesAway, zones[1].via], [5, 'fly Thelsamar to Sentinel Hill']);
   assert.equal(zones[2].via, undefined, 'Ironforge on foot');
   vm.slash('route');
-  assert.equal(vm.evaluate('SpellmindRoute.where[1].text:GetText()'), '|cffffd100Westfall:|r 3 quests to pick up · |cff19ff19~10.3k XP/hr|r · about 5 min away by flight');
+  assert.equal(vm.evaluate('SpellmindRoute.where[2].text:GetText()'), '|cffffd100Westfall:|r 3 quests to pick up · |cff19ff19~10.3k XP/hr|r · about 5 min away by flight');
 });
 
 test('the flight map\'s spots are trusted only when the one you stand at comes out where you stand', () => {

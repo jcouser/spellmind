@@ -947,10 +947,10 @@ local function Aims()
 	return ui.aims
 end
 local function AimKey() return ns.State and ns.State.Key and ns.State.Key() or nil end
-function RT.SetAim(area, from)
-	R.routeAim, R.routeAimFrom = area, area and from or nil
+function RT.SetAim(area, from, auto)
+	R.routeAim, R.routeAimFrom, R.routeAimAuto = area, area and from or nil, area and auto or nil
 	local key = AimKey()
-	if key then Aims()[key] = area and { area = area, from = from } or nil end
+	if key then Aims()[key] = area and { area = area, from = from, auto = auto or nil } or nil end
 end
 -- Once a session: the saved choice back.
 function RT.LoadAim()
@@ -958,7 +958,7 @@ function RT.LoadAim()
 	R.routeAimLoaded = true
 	local key = AimKey()
 	local a = key and Aims()[key]
-	if type(a) == "table" and tonumber(a.area) then R.routeAim, R.routeAimFrom = tonumber(a.area), tonumber(a.from) end
+	if type(a) == "table" and tonumber(a.area) then R.routeAim, R.routeAimFrom = tonumber(a.area), tonumber(a.from); R.routeAimAuto = a.auto and true or nil end
 end
 
 -- Or one class questline ("class": UI().classLine, its key; UI().className, its name).
@@ -1085,6 +1085,14 @@ function RT.Build()
 	-- Arrived in the zone the player chose: the choice is done, the route plans its quests.
 	RT.LoadAim()
 	if R.routeAim and R.routeAim == here.area then RT.SetAim(nil) end
+	-- Left a zone done for the zone it suggested (the player, 2026-11-29: "the chosen destination stays
+	-- locked in"; the suggestion had changed on the way, Desolace to Hillsbrad): that zone is where you're
+	-- going, as if chosen, until you arrive (another choice, or Quest here instead, ends it).
+	local nxt = R.routeNext
+	if nxt and not R.routeAim and here.area ~= nxt.from then
+		R.routeNext = nil
+		if here.area ~= nxt.to then RT.SetAim(nxt.to, nxt.from, true) end
+	end
 	local Q = L()
 	route.db = Q ~= nil
 	local level = Level()
@@ -1483,6 +1491,13 @@ function RT.Build()
 		return d
 	end or nil
 	if Q then route.where = RT.Zones(true) end
+	-- Done here: the zone suggested next, noted for when you leave (above).
+	if not R.routeAim then
+		local open = false
+		for _, s in ipairs(route.stops) do if not RT.StopDone(s) and not RT.Skipped(s) then open = true; break end end
+		local first = not open and RT.WhereLines(route)[1] or nil
+		R.routeNext = first and { from = here.area, to = first.area } or nil
+	end
 	route.dungeons = RT.DungeonPicks()
 	return route
 end
@@ -1922,7 +1937,8 @@ end
 -- still had quests for them, and the AI said stay. So the zones are ranked by what's really left for
 -- this character (quests it can pick up there now, at its level, not done, and its log's quests there),
 -- against the time it takes to get there and do them. Needs QuestieDB.
-RT.WHERE_SHOWN = 5 -- lines: a class quest, up to RT.WHERE_DUNGEONS dungeons, then zones
+RT.WHERE_SHOWN = 6 -- lines: stay, a class quest, up to RT.WHERE_DUNGEONS dungeons, then zones
+RT.STAY_SHARE = 0.9 -- Where next says stay when here pays at least this share of the best other zone
 RT.WHERE_ZONES = 3 -- of them zones, at most
 RT.WHERE_MAX = 5 -- other zones kept (for the tracker and the AI)
 RT.WHERE_MIN = 2 -- fewer quests than this isn't somewhere to go next
@@ -2291,7 +2307,8 @@ end
 -- R.routeAim = its area ID (saved: RT.SetAim).
 function RT.Aim(z)
 	if type(z) ~= "table" then return end
-	if R.routeAim == z.area then RT.SetAim(nil) else RT.SetAim(z.area, R.route and R.route.area) end
+	R.routeNext = nil
+	if R.routeAim == z.area and not R.routeAimAuto then RT.SetAim(nil) else RT.SetAim(z.area, R.route and R.route.area) end
 	RT.Refresh()
 end
 
@@ -3340,13 +3357,13 @@ function RT.Draw()
 	elseif route.nowhere then
 		f.now:SetText("|cff888888No map position here (an instance or a loading screen): the route waits until you're outside.|r")
 	elseif going then
-		f.now:SetText("|cff19ff19On the way to|r |cffffd100" .. ns.Escape(going.zone) .. "|r |cff888888(your choice)|r")
+		f.now:SetText("|cff19ff19On the way to|r |cffffd100" .. ns.Escape(going.zone) .. "|r |cff888888" .. (R.routeAimAuto and "(heading there)" or "(your choice)") .. "|r")
 		sub = RT.WhereText(going)
 	elseif not cur and wl[1] then
 		-- The zone the player chose, else the best (the player, 2026-11-19: Wetlands chosen, the band still
 		-- said Stormwind City).
 		local nz = RT.NextZone(route) or wl[1]
-		f.now:SetText("|cff19ff19Done here at your level.|r Next: |cffffd100" .. ns.Escape(nz.zone) .. "|r" .. (R.routeAim == nz.area and " |cff888888(your choice)|r" or ""))
+		f.now:SetText("|cff19ff19Done here at your level.|r Next: |cffffd100" .. ns.Escape(nz.zone) .. "|r" .. (R.routeAim == nz.area and (" |cff888888" .. (R.routeAimAuto and "(heading there)" or "(your choice)") .. "|r") or ""))
 		sub = RT.WhereText(nz)
 	elseif not cur then
 		f.now:SetText("|cff19ff19Nothing left here that Spellmind knows of.|r" .. (route.db and "" or
@@ -3453,8 +3470,13 @@ function RT.Draw()
 		end
 	else
 		local named = not cur and (RT.NextZone(route) or wl[1]) or nil
+		-- Stay (the player, 2026-11-29): with steps here, when here pays about as well as the best other zone.
+		local mine, best
+		for _, z in ipairs(route.where or {}) do if z.here then mine = z end end
+		for _, z in ipairs(wl) do if z.xph and (not best or z.xph > best.xph) then best = z end end
+		if cur and mine and mine.xph and best and mine.xph >= best.xph * RT.STAY_SHARE then shownWhere[#shownWhere + 1] = { stay = mine, best = best } end
 		local ready = RT.ClassReady(route)
-		if ready then shownWhere[1] = { classLine = ready } end
+		if ready then shownWhere[#shownWhere + 1] = { classLine = ready } end
 		for _, d in ipairs(route.dungeons or {}) do if #shownWhere < RT.WHERE_SHOWN then shownWhere[#shownWhere + 1] = { dungeon = d } end end
 		for _, z in ipairs(wl) do if z ~= named and #shownWhere < RT.WHERE_SHOWN then shownWhere[#shownWhere + 1] = z end end
 	end
@@ -3463,7 +3485,11 @@ function RT.Draw()
 		local z = shownWhere[k]
 		b.zone = z
 		local aimed = z and R.routeAim == z.area
-		if z and z.classLine then
+		if z and z.stay then
+			local nb = z.best and z.best.xph and RT.PerHour(z.best.xph)
+			b.text:SetText("|cff19ff19Stay in|r |cffffd100" .. ns.Escape(z.stay.zone) .. "|r · " .. (RT.PerHour(z.stay.xph) or "") .. " here"
+				.. (nb and (" |cff888888(next best: " .. ns.Escape(z.best.zone) .. " " .. nb:gsub(" XP/hr", "") .. ")|r") or ""))
+		elseif z and z.classLine then
 			local l = z.classLine
 			b.text:SetText("|cffff9933Class quest:|r |cffffd100" .. ns.Escape(l.name) .. "|r · " .. ns.Escape(l.current.from or l.current.name))
 		elseif z and z.dungeon then

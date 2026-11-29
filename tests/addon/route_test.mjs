@@ -568,14 +568,15 @@ test('Where next: the zones by quests left for this character and the time to ge
   // Three steps left here: the tracker shows Where next, each line a pin at that zone's quest givers.
   vm.slash('route');
   assert.equal(vm.evaluate('SpellmindRoute.whereLabel:GetText()'), 'Where next');
-  assert.equal(vm.evaluate('SpellmindRoute.where[2].text:GetText()'), '|cffffd100Ironforge:|r 2 quests to pick up · |cff19ff19~7.1k XP/hr|r · about 10 min away');
-  assert.match(vm.evaluate('SpellmindRoute.where[1].text:GetText()').replace(/\|c[0-9a-f]{8}|\|r/g, ''), /^Stay in Loch Modan · ~[\d.]+k XP\/hr here \(next best: Ironforge ~[\d.]+k\)$/, 'staying pays best: said first');
+  assert.equal(vm.evaluate('SpellmindRoute.where[1].text:GetText()'), '|cffffd100Ironforge:|r 2 quests to pick up · |cff19ff19~7.1k XP/hr|r · about 10 min away');
   // A click on a zone: the arrow points the way there (steps still left here), marked; again: back.
   // (The steps here wait: the band says where you're going, and the first line is "Quest here instead".)
-  vm.run('SpellmindRoute.where[3].scripts.OnClick(SpellmindRoute.where[3]); NS.Route.ArrowUpdate()');
+  vm.run('SpellmindRoute.where[2].scripts.OnClick(SpellmindRoute.where[2]); NS.Route.ArrowUpdate()');
   assert.equal(vm.evaluate('SpellmindArrow.text:GetText()'), 'Westfall: Gryan Stoutmantle');
   assert.match(vm.evaluate('SpellmindRoute.now:GetText()'), /On the way to.*Westfall/);
-  assert.match(vm.evaluate('SpellmindRoute.where[1].text:GetText()'), /Quest here instead/);
+  // With both zones' XP an hour, to choose by (the player, 2026-11-29: not a "Stay in" line while questing here).
+  assert.match(vm.evaluate('SpellmindRoute.where[1].text:GetText()').replace(/\|c[0-9a-f]{8}|\|r/g, ''),
+    /^Quest here instead: Loch Modan, \d+ steps? · ~[\d.]+k XP\/hr here \(~[\d.]+k there\)$/);
   assert.equal(vm.evaluate('tostring(STUB.waypoints[1])'), 'nil', 'no pin');
   vm.run('SpellmindRoute.where[1].scripts.OnClick(SpellmindRoute.where[1]); NS.Route.ArrowUpdate()');
   assert.match(vm.evaluate('SpellmindArrow.text:GetText()'), /Kobold Candles/, 'back to the steps');
@@ -678,7 +679,7 @@ test('travel by a flight path the character knows (the player, 2026-11-19): West
   assert.deepEqual([zones[1].minutesAway, zones[1].via], [5, 'fly Thelsamar to Sentinel Hill']);
   assert.equal(zones[2].via, undefined, 'Ironforge on foot');
   vm.slash('route');
-  assert.equal(vm.evaluate('SpellmindRoute.where[2].text:GetText()'), '|cffffd100Westfall:|r 3 quests to pick up · |cff19ff19~10.3k XP/hr|r · about 5 min away by flight');
+  assert.equal(vm.evaluate('SpellmindRoute.where[1].text:GetText()'), '|cffffd100Westfall:|r 3 quests to pick up · |cff19ff19~10.3k XP/hr|r · about 5 min away by flight');
 });
 
 test('the flight map\'s spots are trusted only when the one you stand at comes out where you stand', () => {

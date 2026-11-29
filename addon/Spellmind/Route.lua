@@ -1937,8 +1937,7 @@ end
 -- still had quests for them, and the AI said stay. So the zones are ranked by what's really left for
 -- this character (quests it can pick up there now, at its level, not done, and its log's quests there),
 -- against the time it takes to get there and do them. Needs QuestieDB.
-RT.WHERE_SHOWN = 6 -- lines: stay, a class quest, up to RT.WHERE_DUNGEONS dungeons, then zones
-RT.STAY_SHARE = 0.9 -- Where next says stay when here pays at least this share of the best other zone
+RT.WHERE_SHOWN = 5 -- lines: a class quest, up to RT.WHERE_DUNGEONS dungeons, then zones
 RT.WHERE_ZONES = 3 -- of them zones, at most
 RT.WHERE_MAX = 5 -- other zones kept (for the tracker and the AI)
 RT.WHERE_MIN = 2 -- fewer quests than this isn't somewhere to go next
@@ -3464,17 +3463,15 @@ function RT.Draw()
 	if going then
 		-- Quest here instead: ends the choice (Aim on the chosen zone again), the steps here back.
 		local left = total - done
-		if left > 0 then shownWhere[1] = { instead = true, area = going.area, zone = route.zone, left = left } end
+		-- With both zones' XP an hour, so the choice is an informed one (the player, 2026-11-29).
+		local mine
+		for _, z in ipairs(route.where or {}) do if z.here then mine = z end end
+		if left > 0 then shownWhere[1] = { instead = true, area = going.area, zone = route.zone, left = left, here = mine and mine.xph, there = going.xph } end
 		for _, z in ipairs(route.where or {}) do
 			if not z.here and z ~= going and #shownWhere < RT.WHERE_ZONES then shownWhere[#shownWhere + 1] = z end
 		end
 	else
 		local named = not cur and (RT.NextZone(route) or wl[1]) or nil
-		-- Stay (the player, 2026-11-29): with steps here, when here pays about as well as the best other zone.
-		local mine, best
-		for _, z in ipairs(route.where or {}) do if z.here then mine = z end end
-		for _, z in ipairs(wl) do if z.xph and (not best or z.xph > best.xph) then best = z end end
-		if cur and mine and mine.xph and best and mine.xph >= best.xph * RT.STAY_SHARE then shownWhere[#shownWhere + 1] = { stay = mine, best = best } end
 		local ready = RT.ClassReady(route)
 		if ready then shownWhere[#shownWhere + 1] = { classLine = ready } end
 		for _, d in ipairs(route.dungeons or {}) do if #shownWhere < RT.WHERE_SHOWN then shownWhere[#shownWhere + 1] = { dungeon = d } end end
@@ -3485,17 +3482,15 @@ function RT.Draw()
 		local z = shownWhere[k]
 		b.zone = z
 		local aimed = z and R.routeAim == z.area
-		if z and z.stay then
-			local nb = z.best and z.best.xph and RT.PerHour(z.best.xph)
-			b.text:SetText("|cff19ff19Stay in|r |cffffd100" .. ns.Escape(z.stay.zone) .. "|r · " .. (RT.PerHour(z.stay.xph) or "") .. " here"
-				.. (nb and (" |cff888888(next best: " .. ns.Escape(z.best.zone) .. " " .. nb:gsub(" XP/hr", "") .. ")|r") or ""))
-		elseif z and z.classLine then
+		if z and z.classLine then
 			local l = z.classLine
 			b.text:SetText("|cffff9933Class quest:|r |cffffd100" .. ns.Escape(l.name) .. "|r · " .. ns.Escape(l.current.from or l.current.name))
 		elseif z and z.dungeon then
 			b.text:SetText(RT.DungeonText(z.dungeon))
 		elseif z and z.instead then
-			b.text:SetText("|cff19ff19Quest here instead:|r |cffffd100" .. ns.Escape(z.zone or "here") .. "|r, " .. z.left .. (z.left == 1 and " step" or " steps"))
+			local ph, th = RT.PerHour(z.here), RT.PerHour(z.there)
+			b.text:SetText("|cff19ff19Quest here instead:|r |cffffd100" .. ns.Escape(z.zone or "here") .. "|r, " .. z.left .. (z.left == 1 and " step" or " steps")
+				.. (ph and (" · " .. ph .. " here" .. (th and (" |cff888888(" .. th:gsub(" XP/hr", "") .. " there)|r") or "")) or ""))
 		else
 			b.text:SetText(z and ((aimed and "|cff19ff19\194\187|r " or "") .. "|cffffd100" .. ns.Escape(z.zone) .. ":|r " .. RT.WhereText(z)) or "")
 		end

@@ -190,6 +190,58 @@ test('questing: a quest that isn\'t a dungeon\'s, its taker unknown to Questie, 
   assert.ok(keys(vm).join(' ').includes('turnin:701'), keys(vm).join(' '));
 });
 
+test('XP an hour, stage 1 (the player, 2026-11-28): a quest\'s XP from the log, else Questie\'s, else the estimate; a mob\'s XP as Classic gives it', () => {
+  const vm = newVM({ before: ZONE + `
+    LibQuestieDB.Support.Get = function(name) if name == "QuestXP" then return { db = { [702] = { 15, 1150 }, [704] = { 8, 400 } } } end end` }).login().advance(9);
+  assert.deepEqual(vm.json('{ NS.Route.QuestXP(702, 15, 15) }'), [1150, true], 'Questie\'s');
+  assert.deepEqual(vm.json('{ NS.Route.QuestXP(704, 15, 8) }'), [240, true], 'Questie\'s, the game\'s cut for a quest far below (7 levels: 60%)');
+  assert.deepEqual(vm.json('{ NS.Route.QuestXP(703, 15, 16) }'), [1220, false], 'neither: the estimate');
+  // Level 20: 145 at 20, 5% a level above, the zero-difference band below (11 at 20), grey at 13 and under.
+  assert.deepEqual(vm.json('{ NS.Route.MobXP(20, 20), NS.Route.MobXP(22, 20), NS.Route.MobXP(30, 20), NS.Route.MobXP(17, 20), NS.Route.MobXP(13, 20), NS.Route.MobXP(20, 20, true) }'),
+    [145, 159, 174, 105, 0, 290]);
+});
+
+test('XP an hour: a kill quest\'s kills, what\'s left of them in the log, else a guess; and on the route\'s lines, each quest\'s reward', () => {
+  const vm = newVM({ before: ZONE + `
+    STUB.qdb.npcs[800].lvl = 14
+    LibQuestieDB.Npc.minLevel = function(id) local n = STUB.qdb.npcs[id]; return n and n.lvl end
+    LibQuestieDB.Npc.maxLevel = function(id) local n = STUB.qdb.npcs[id]; return n and n.lvl end
+    STUB.objectives[700][1].type = "monster"
+    STUB.objectives[700][1].numFulfilled = 3` }).login().advance(9);
+  // Level 15 against level 14 rats: 120 * (1 - 1/8) = 105 each; 5 of the 8 left.
+  assert.deepEqual(vm.json('{ NS.Route.KillXP(LibQuestieDB, 700, 15, true) }'), [525, 5]);
+  assert.deepEqual(vm.json('{ NS.Route.KillXP(LibQuestieDB, 700, 15, false) }'), [840, 8], 'not in the log: the guess');
+  vm.run('NS.Route.Build()');
+  const line = vm.json(`(function() for _, s in ipairs(NS.R.route.stops) do for _, g in ipairs(s.goals) do
+    if g.kind == "pickup" and g.q == 702 then return NS.Route.GoalText(g) end end end end)()`).replace(/\|c[0-9a-f]{8}|\|r/g, '');
+  assert.match(line, /^Pick up \[15\] Ironband's Excavation · [\d,]+ XP$/, line);
+});
+
+test('XP an hour: what you earn, over the last half hour, through a /reload; the route window says it with the next level and the route\'s own', () => {
+  const vm = newVM({ before: ZONE }).login().advance(9);
+  vm.slash('route');
+  vm.run('STUB.player.xp, STUB.player.xpMax = 1000, 20000; STUB.FireEvent("PLAYER_XP_UPDATE")');
+  assert.equal(vm.evaluate('tostring(NS.Route.Pace())'), 'nil', 'not enough known yet');
+  // 6,000 XP over 10 minutes: 36,000 an hour; 13,000 to go: about 22 minutes.
+  for (let k = 1; k <= 10; k++) vm.advance(60).run(`STUB.player.xp = ${1000 + 600 * k}; STUB.FireEvent("PLAYER_XP_UPDATE")`);
+  const [rate, toLevel] = vm.json('{ NS.Route.Pace() }');
+  // (The first sample is at login, a few seconds before the first XP: within 2%.)
+  assert.ok(Math.abs(rate - 36000) < 36000 * 0.02, String(rate));
+  assert.ok(Math.abs(toLevel - 21.67) < 0.5, String(toLevel));
+  // A level up counts what was left of the old one.
+  vm.advance(60).run('STUB.player.xp, STUB.player.xpMax = 200, 22000; STUB.player.level = 16; STUB.FireEvent("PLAYER_XP_UPDATE")');
+  const after = vm.json('{ NS.Route.Pace() }')[0];
+  assert.ok(Math.abs(after - (6000 + 13000 + 200) / 660 * 3600) < after * 0.02, String(after));
+  vm.run('NS.Route.Draw()');
+  const pace = vm.evaluate('SpellmindRoute.pace:GetText()').replace(/\|c[0-9a-f]{8}|\|r/g, '');
+  assert.match(pace, /^Earning ~[\d.]+k XP\/hr · level 17 in ~\d+ min · this route ~[\d.]+k? XP\/hr$/, pace);
+  assert.equal(vm.evaluate('tostring(SpellmindRoute.pace.shown)'), 'true');
+  // Kept per character through a /reload.
+  const saved = vm.json('SpellmindDB.routeUI.pace');
+  assert.equal(Object.keys(saved).length, 1);
+  assert.ok(Object.values(saved)[0].gained >= 19200, JSON.stringify(saved));
+});
+
 test('the order: 2-opt keeps a rule even where breaking it would be shorter', () => {
   const vm = session();
   // Two stops on a line: the turn-in nearer than the objective. Shorter would be turn-in first; the rule says no.
@@ -240,7 +292,7 @@ test('/sm route: the tracker with the zone, the step, its goals, Go, Up next; Go
   assert.equal(vm.evaluate('SpellmindRoute.title:GetText()'), 'Route · Loch Modan');
   assert.equal(vm.evaluate('SpellmindRoute.step:GetText()'), '3 steps left');
   assert.match(vm.evaluate('SpellmindRoute.now:GetText()'), /^Kobold Candles: 0\/8 Tunnel Rat$/);
-  assert.equal(vm.evaluate('SpellmindRoute.next[1]:GetText()').replace(/^\|cffb48cff\d+\.\|r /, ''), 'Turn in 2 quests to Mountaineer Kadrell', 'two turn-ins to one NPC: one line');
+  assert.equal(vm.evaluate('SpellmindRoute.next[1]:GetText()').replace(/^\|cffb48cff\d+\.\|r /, ''), 'Turn in 2 quests to Mountaineer Kadrell |cff888888· 2,090 XP|r', 'two turn-ins to one NPC: one line');
   assert.match(vm.evaluate('SpellmindRoute.next[2]:GetText()'), /^\|cffb48cff\d+\.\|r Pick up \|cffffff00\[15\]\|r Ironband's Excavation/, 'its level, in the game\'s colour');
   assert.equal(vm.evaluate('tostring(SpellmindRoute.go)'), 'nil', 'no Go: the arrow and the map show the way');
   assert.equal(vm.evaluate('string.format("%.2f", NS.Route.Current().x / 100)'), '0.20', 'the rats\' densest spot, not the stray one');
@@ -350,9 +402,9 @@ test('one NPC\'s many quests (the player, 2026-11-19: Field Captain Palandar\'s 
   vm.slash('route');
   // Wherever the order puts Palandar's stop (the shortest path may pass him on the way): skipped to it.
   for (let i = 0; i < 6 && !/Palandar/.test(vm.evaluate('SpellmindRoute.now:GetText()')); i++) vm.run('NS.Route.Skip()');
-  assert.equal(vm.evaluate('SpellmindRoute.now:GetText()'), 'Turn in 2 quests to Field Captain Palandar', 'turn-ins first, as one line');
+  assert.equal(vm.evaluate('SpellmindRoute.now:GetText()'), 'Turn in 2 quests to Field Captain Palandar |cff888888· 2,300 XP|r', 'turn-ins first, as one line');
   assert.match(vm.evaluate('SpellmindRoute.nowSub:GetText()'), /^Duskwood Mission Done [12], Duskwood Mission Done [12]$/);
-  assert.equal(vm.evaluate('SpellmindRoute.thens[1]:GetText()'), '|cff888888Then:|r Pick up 6 quests from Field Captain Palandar');
+  assert.equal(vm.evaluate('SpellmindRoute.thens[1]:GetText()'), '|cff888888Then:|r Pick up 6 quests from Field Captain Palandar |cff888888· 6,900 XP|r');
   const shown = [1, 2, 3, 4].map(i => vm.evaluate(`tostring(SpellmindRoute.next[${i}] and SpellmindRoute.next[${i}].shown)`));
   assert.deepEqual(shown, ['true', 'true', 'true', 'false'], 'three Up next lines at most');
   assert.ok(vm.num('SpellmindRoute.height') <= 260, `the window fits its lines: ${vm.num('SpellmindRoute.height')}`);
@@ -473,7 +525,7 @@ test('Where next: the zones by quests left for this character and the time to ge
   // Three steps left here: the tracker shows Where next, each line a pin at that zone's quest givers.
   vm.slash('route');
   assert.equal(vm.evaluate('SpellmindRoute.whereLabel:GetText()'), 'Where next');
-  assert.equal(vm.evaluate('SpellmindRoute.where[1].text:GetText()'), '|cffffd100Ironforge:|r 2 quests to pick up · about 10 min away');
+  assert.equal(vm.evaluate('SpellmindRoute.where[1].text:GetText()'), '|cffffd100Ironforge:|r 2 quests to pick up · |cff19ff19~7.1k XP/hr|r · about 10 min away');
   // A click on a zone: the arrow points the way there (steps still left here), marked; again: back.
   // (The steps here wait: the band says where you're going, and the first line is "Quest here instead".)
   vm.run('SpellmindRoute.where[2].scripts.OnClick(SpellmindRoute.where[2]); NS.Route.ArrowUpdate()');
@@ -493,7 +545,7 @@ test('Where next: done here, the band names the next zone and Go pins it', () =>
   vm.run('STUB.quests = {}; for id = 700, 704 do STUB.completed[id] = true end');
   vm.slash('route');
   assert.match(vm.evaluate('SpellmindRoute.now:GetText()'), /Done here at your level.*Next: .*Ironforge/);
-  assert.match(vm.evaluate('SpellmindRoute.nowSub:GetText()'), /2 quests to pick up · about 10 min away/);
+  assert.match(vm.evaluate('SpellmindRoute.nowSub:GetText()'), /2 quests to pick up · \|cff19ff19~7\.1k XP\/hr\|r · about 10 min away/);
   assert.equal(vm.evaluate('SpellmindRoute.whereLabel:GetText()'), 'Or');
   assert.match(vm.evaluate('SpellmindRoute.where[1].text:GetText()'), /Westfall/);
   vm.run('NS.Route.ArrowUpdate()');
@@ -562,7 +614,7 @@ test('travel by a flight path the character knows (the player, 2026-11-19): West
   assert.deepEqual([zones[1].minutesAway, zones[1].via], [5, 'fly Thelsamar to Sentinel Hill']);
   assert.equal(zones[2].via, undefined, 'Ironforge on foot');
   vm.slash('route');
-  assert.equal(vm.evaluate('SpellmindRoute.where[1].text:GetText()'), '|cffffd100Westfall:|r 3 quests to pick up · about 5 min away by flight');
+  assert.equal(vm.evaluate('SpellmindRoute.where[1].text:GetText()'), '|cffffd100Westfall:|r 3 quests to pick up · |cff19ff19~10.3k XP/hr|r · about 5 min away by flight');
 });
 
 test('the flight map\'s spots are trusted only when the one you stand at comes out where you stand', () => {
@@ -754,7 +806,7 @@ test('a quest is done on the route to +2 solo (the AI\'s review: leave a +3 one 
   assert.ok(keys(vm).join(' ').includes('pickup:732'), 'standing by that giver: picked up for later');
   vm.run('STUB.player.x, STUB.player.y = 0.40, 0.40');
   assert.equal(vm.evaluate(`(function() for _, s in ipairs(NS.R.route.stops) do for _, g in ipairs(s.goals) do
-    if g.q == 730 then return NS.Route.GoalText(g) end end end end)()`), 'Pick up |cffffff00[19]|r Orange Pick Up |cff888888(for later)|r');
+    if g.q == 730 then return NS.Route.GoalText(g) end end end end)()`), 'Pick up |cffffff00[19]|r Orange Pick Up |cff888888· 1,430 XP|r |cff888888(for later)|r');
   vm.run('STUB.grouped = true');
   ks = keys(vm).join(' ');
   assert.ok(ks.includes('turnin:729') && ks.includes('turnin:730'), `in a group: +3 and +4 done: ${ks}`);
@@ -1310,7 +1362,7 @@ test('dungeon prep: a chain\'s step started by an item dropped outside: looted w
   const stop = vm.json(`(function() for _, s in ipairs(NS.R.route.stops) do for _, g in ipairs(s.goals) do if g.kind == "pickup" and g.q == 1003 then return { map = s.map, x = s.x, y = s.y, text = NS.Route.GoalText(g) } end end end end)()`);
   assert.equal(stop.map, 1436, 'in Westfall');
   assert.ok(Math.abs(stop.x - 30.5) < 1 && Math.abs(stop.y - 70.5) < 1, JSON.stringify(stop));
-  assert.equal(stop.text.replace(/\|c[0-9a-f]{8}|\|r/g, ''), 'Loot Defias Orders from Mr. Smite to start [14] The Defias Brotherhood');
+  assert.equal(stop.text.replace(/\|c[0-9a-f]{8}|\|r/g, ''), 'Loot Defias Orders from Mr. Smite to start [14] The Defias Brotherhood · 1,080 XP');
 });
 
 test('dungeon prep: inside, the way in is done and its spot learned; done quests are turned in after the run; back to questing', () => {

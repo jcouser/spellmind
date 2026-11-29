@@ -171,6 +171,20 @@ function DG.DungeonAt(area)
 	local t = DG.QuestieDungeons()
 	return t and tonumber(area) and t[tonumber(area)] or nil
 end
+-- A quest's XP from QuestieDB's support data (Support.Get("QuestXP").db: { level, xp } by quest, the
+-- full reward before the game takes off for a quest far below you), or nil.
+function DG.QuestieXP(id)
+	if DG.qxp == nil then
+		local L = DB()
+		if not L then return nil end
+		local S = type(L.Support) == "table" and type(L.Support.Get) == "function" and ns.Try(L.Support.Get, "QuestXP") or nil
+		DG.qxp = type(S) == "table" and type(S.db) == "table" and S.db or false
+	end
+	local e = DG.qxp and DG.qxp[id]
+	if type(e) == "table" and tonumber(e[2]) and tonumber(e[2]) > 0 then return tonumber(e[2]), tonumber(e[1]) end
+	return nil
+end
+
 -- A dungeon by its name, or nil.
 function DG.DungeonNamed(name)
 	local t = DG.QuestieDungeons()

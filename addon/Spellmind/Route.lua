@@ -1353,14 +1353,14 @@ function RT.Build()
 		local fresh = RT.Order(stops, start, here, rules)
 		local saves = RT.Length(keptOrder, start, here) - RT.Length(fresh, start, here)
 		route.shorter = saves >= RT.SHORTER_YARDS and math.floor(saves / 100 + 0.5) * 100 or nil
-		route.xp, route.low, route.ups = RT.Worth(route.stops, start, here, level)
+		route.xp, route.low, route.ups, route.kxp = RT.Worth(route.stops, start, here, level)
 		RT.PlaceObjectives(route.stops, start, here)
 	else
 	route.stops = RT.Order(stops, start, here, rules)
 	-- XP for the walk (the player, 2026-11-19): a quest far below the route's XP a minute that costs a
 	-- real detour is marked "worth skipping?", and its stops come later (the order again, those stops'
 	-- way dearer), so the ones worth more come first. Nothing is dropped: Skip is the player's.
-	route.xp, route.low, route.ups = RT.Worth(route.stops, start, here, level)
+	route.xp, route.low, route.ups, route.kxp = RT.Worth(route.stops, start, here, level)
 	if next(route.low) then
 		local function Cost(a, b, h)
 			local d = RT.Yards(a, b, h)
@@ -1505,17 +1505,217 @@ function RT.KeptOrder(prev, stops, start, here, rules, cost)
 	return order
 end
 
--- A quest's XP: the quest log's reward when it's there, else an estimate by its level, reduced as the
--- game reduces quests far below the character (by 20% a level past five, down to a tenth).
+-- A quest's XP: the quest log's reward when it's there, else QuestieDB's (the player, 2026-11-28: XP an
+-- hour, stage 1), else an estimate by its level; the last two reduced as the game reduces quests far
+-- below the character (by 20% a level past five, down to a tenth). Second: whether it's known.
 RT.XP_BASE, RT.XP_PER_LEVEL = 100, 70
 function RT.QuestXP(id, level, qlevel)
 	local xp = tonumber((Try(rawget(_G, "GetQuestLogRewardXP"), id)))
 	if xp and xp > 0 then return xp, true end
-	local ql = tonumber(qlevel) or level
+	local qxp, qlv = DG() and DG().QuestieXP and DG().QuestieXP(id)
+	local ql = tonumber(qlevel) or qlv or level
 	local diff = level - ql
 	local share = diff <= 5 and 1 or math.max(0.1, 1 - 0.2 * (diff - 5))
+	if qxp then return math.floor(qxp * share + 0.5), true end
 	return math.floor((RT.XP_BASE + RT.XP_PER_LEVEL * ql) * share), false
 end
+
+-- A mob's XP for the character, as Classic gives it: 45 + 5 a level at the character's own level, 5% more
+-- a level above (four at most), less below by the zero-difference band, none once it's grey; twice for an
+-- elite.
+local function GreyLevel(l)
+	if l <= 5 then return 0 end
+	if l <= 39 then return l - math.floor(l / 10) - 5 end
+	if l <= 59 then return l - math.floor(l / 5) - 1 end
+	return l - 9
+end
+local function ZeroDiff(l)
+	if l < 8 then return 5 elseif l < 10 then return 6 elseif l < 12 then return 7 elseif l < 16 then return 8
+	elseif l < 20 then return 9 elseif l < 30 then return 11 elseif l < 40 then return 12 elseif l < 45 then return 13
+	elseif l < 50 then return 14 elseif l < 55 then return 15 elseif l < 60 then return 16 end
+	return 17
+end
+function RT.MobXP(mob, level, elite)
+	mob, level = tonumber(mob), tonumber(level)
+	if not mob or not level or mob <= GreyLevel(level) then return 0 end
+	local base, d = 45 + 5 * level, mob - level
+	local xp = d >= 0 and base * (1 + 0.05 * math.min(d, 4)) or base * (1 - (-d) / ZeroDiff(level))
+	return math.max(0, math.floor(xp * (elite and 2 or 1)))
+end
+
+-- The kills a quest asks: in the log, what's left of its objectives (an item takes RT.DROP_KILLS kills);
+-- else a guess per objective. With the mobs' levels (QuestieDB's), the kill XP: { xp, kills }.
+RT.KILL_GUESS, RT.DROP_GUESS, RT.DROP_KILLS = 8, 6, 1.5
+RT.killFacts = {}
+function RT.KillXP(Q, id, level, inLog)
+	if not Q or not id or id <= 0 then return 0, 0 end
+	-- The mobs and the guess, once a session: { levels (average of each mob), elite share, guess }.
+	local f = RT.killFacts[id]
+	if not f then
+		f = { lv = 0, n = 0, elite = 0, guess = 0 }
+		local o = Try(Q.Quest.objectives, id)
+		local N, I = Q.Npc, Q.Item
+		local function Mob(npc)
+			local lo, hi = N and tonumber((Try(N.minLevel, npc))), N and tonumber((Try(N.maxLevel, npc)))
+			lo = lo or hi; hi = hi or lo
+			if lo and lo > 0 then
+				f.lv, f.n = f.lv + (lo + hi) / 2, f.n + 1
+				local rank = N and tonumber((Try(N.rank, npc))) or 0
+				if rank == 1 or rank == 2 then f.elite = f.elite + 1 end
+				return true
+			end
+		end
+		if type(o) == "table" then
+			for _, c in ipairs(type(o[1]) == "table" and o[1] or {}) do
+				if type(c) == "table" and Mob(c[1]) then f.guess = f.guess + RT.KILL_GUESS end
+			end
+			for _, c in ipairs(type(o[3]) == "table" and o[3] or {}) do
+				local any = false
+				for _, npc in ipairs(type(c) == "table" and I and type(I.npcDrops) == "function" and Try(I.npcDrops, c[1]) or {}) do
+					if Mob(npc) then any = true end
+				end
+				if any then f.guess = f.guess + RT.DROP_GUESS * RT.DROP_KILLS end
+			end
+			for _, c in ipairs(type(o[5]) == "table" and o[5] or {}) do
+				local list = type(c) == "table" and c[1]
+				if type(list) == "table" and list[1] and Mob(list[1]) then f.guess = f.guess + RT.KILL_GUESS end
+			end
+		end
+		if f.n > 0 then f.lv, f.elite = f.lv / f.n, f.elite / f.n end
+		RT.killFacts[id] = f
+	end
+	if f.n == 0 then return 0, 0 end
+	local kills = f.guess
+	if inLog then
+		kills = 0
+		for _, ob in ipairs(Try(C_QuestLog.GetQuestObjectives, id) or {}) do
+			if type(ob) == "table" then
+				local left = math.max(0, (tonumber(ob.numRequired) or 0) - (tonumber(ob.numFulfilled) or 0))
+				if ob.type == "monster" then kills = kills + left elseif ob.type == "item" then kills = kills + left * RT.DROP_KILLS end
+			end
+		end
+	end
+	local each = RT.MobXP(f.lv, level, false) * (1 - f.elite) + RT.MobXP(f.lv, level, true) * f.elite
+	return math.floor(kills * each), kills
+end
+
+-- "~12.4k XP/hr", "~950 XP/hr".
+function RT.PerHour(n)
+	n = tonumber(n)
+	if not n or n <= 0 then return nil end
+	if n >= 1000 then return (string.format("~%.1fk XP/hr", n / 1000):gsub("%.0k", "k")) end
+	return "~" .. math.floor(n / 10 + 0.5) * 10 .. " XP/hr"
+end
+-- "1,450 XP"
+function RT.XPText(n)
+	n = tonumber(n)
+	if not n or n <= 0 then return nil end
+	return RT.Thousands(n) .. " XP"
+end
+
+-- "Earning ~14.2k XP/hr · level 23 in ~38 min · this route ~11k XP/hr", or nil when neither is known.
+local function Minutes(m)
+	m = math.floor(m + 0.5)
+	if m < 60 then return m .. " min" end
+	return math.floor(m / 60) .. " h " .. (m % 60) .. " min"
+end
+function RT.PaceText(route)
+	local bits = {}
+	local rate, toLevel = RT.Pace()
+	if rate and rate > 0 then
+		bits[#bits + 1] = "|cff19ff19Earning " .. RT.PerHour(rate) .. "|r"
+		if toLevel and toLevel < 600 then bits[#bits + 1] = "level " .. (Level() + 1) .. " in ~" .. Minutes(toLevel) end
+	end
+	local est = RT.RoutePace(route)
+	if est then bits[#bits + 1] = (#bits > 0 and "this route " or "This route ") .. RT.PerHour(est) end
+	return #bits > 0 and table.concat(bits, " · ") or nil
+end
+
+-- The route's own pace (the player, 2026-11-28: "the route window could report XP an hour"): the XP of
+-- the quests it turns in (their rewards and their kills) over its time, its way walked and
+-- RT.QUEST_MINUTES a quest. XP an hour, or nil.
+function RT.RoutePace(route)
+	route = route or R.route
+	if not route or not route.stops or #route.stops == 0 or not route.xp then return nil end
+	local here = route.here or RT.Here()
+	local speed = RT.Speed()
+	local seen, xp, n = {}, 0, 0
+	local yards, prev, maps = 0, route.start, 0
+	for _, st in ipairs(route.stops) do
+		if not RT.StopDone(st) and not RT.Skipped(st) then
+			for _, g in ipairs(st.goals) do
+				if g.kind == "turnin" and not seen[g.q] and not RT.GoalDone(g) then
+					seen[g.q] = true
+					n = n + 1
+					xp = xp + (route.xp[g.q] or 0) + (route.kxp and route.kxp[g.q] or 0)
+				end
+			end
+			if prev and here and (st.map or route.map) == (prev.map or route.map) then yards = yards + RT.Yards(prev, st, here)
+			else maps = maps + 1 end
+			prev = st
+		end
+	end
+	if n == 0 or xp <= 0 then return nil end
+	local minutes = yards * RT.PATH_FACTOR / speed / 60 + maps * RT.MAP_MINUTES + n * RT.QUEST_MINUTES
+	return minutes > 0 and xp / minutes * 60 or nil
+end
+RT.MAP_MINUTES = 5 -- a stop on another map: this long to get there, in the route's pace
+
+-- What the character really earns (the player, 2026-11-28): the XP gained over the last RT.PACE_WINDOW,
+-- kept per character through /reload (SpellmindDB.routeUI.pace[ns.State.Key()]: { gained, last, max,
+-- samples = { { t = time(), g = gained so far } } }). Shown once RT.PACE_MIN of it is known.
+RT.PACE_WINDOW, RT.PACE_MIN = 1800, 300
+local function PaceStore()
+	local key = ns.State and ns.State.Key and Try(ns.State.Key)
+	if not ns.db or not key then return nil end
+	ns.db.routeUI = type(ns.db.routeUI) == "table" and ns.db.routeUI or {}
+	local all = type(ns.db.routeUI.pace) == "table" and ns.db.routeUI.pace or {}
+	ns.db.routeUI.pace = all
+	local p = type(all[key]) == "table" and all[key] or { gained = 0, samples = {} }
+	all[key] = p
+	p.samples = type(p.samples) == "table" and p.samples or {}
+	p.gained = tonumber(p.gained) or 0
+	return p
+end
+RT.PACE_GAP = 600 -- at a login, samples older than this are another session's: the pace starts again
+function RT.NotePace(login)
+	local p = PaceStore()
+	if not p then return end
+	if login and p.samples[#p.samples] and time() - p.samples[#p.samples].t > RT.PACE_GAP then p.samples = {} end
+	local xp, max = tonumber((Try(UnitXP, "player"))), tonumber((Try(UnitXPMax, "player")))
+	if not xp or not max then return end
+	local now = time()
+	if p.last then
+		local d = xp - p.last
+		if d < 0 then d = math.max(0, (tonumber(p.max) or 0) - p.last) + xp end -- a level up
+		if d > 0 then p.gained = p.gained + d end
+	end
+	p.last, p.max = xp, max
+	local s = p.samples
+	-- One sample every few seconds at most; the oldest past the window go, but one before it stays.
+	if s[#s] and now - s[#s].t < 10 then s[#s].g = p.gained else s[#s + 1] = { t = now, g = p.gained } end
+	while #s > 2 and s[2].t <= now - RT.PACE_WINDOW do table.remove(s, 1) end
+end
+-- XP an hour, and the minutes to the next level at it; nil until RT.PACE_MIN is known.
+function RT.Pace()
+	local p = PaceStore()
+	if not p or #p.samples == 0 then return nil end
+	local now, s = time(), p.samples
+	local from = now - RT.PACE_WINDOW
+	local base, t0 = nil, nil
+	for _, x in ipairs(s) do
+		if x.t <= from then base, t0 = x.g, from end
+	end
+	if not base then base, t0 = s[1].g, s[1].t end
+	local span = now - t0
+	if span < RT.PACE_MIN then return nil end
+	local rate = (p.gained - base) / span * 3600
+	if rate <= 0 then return 0, nil end
+	local xp, max = tonumber((Try(UnitXP, "player"))), tonumber((Try(UnitXPMax, "player")))
+	return rate, (xp and max and max > xp) and ((max - xp) / rate * 60) or nil
+end
+for _, ev in ipairs({ "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP" }) do ns.On(ev, function() pcall(RT.NotePace) end) end
+ns.On("PLAYER_LOGIN", function() pcall(RT.NotePace, true) end)
 
 RT.LOW_SHARE = 0.35 -- a quest under this share of the route's XP a minute ...
 RT.LOW_MINUTES = 2 -- ... and adding at least this many minutes of walking, is worth skipping?
@@ -1524,7 +1724,7 @@ RT.LOW_LATER = 1.5 -- its stops' way this much dearer in the order: later
 -- way through its own stops (those with only its goals) less the way straight past them.
 function RT.Worth(stops, start, here, level)
 	local Q = L()
-	local xp, own, mins = {}, {}, {}
+	local xp, own, mins, kxp = {}, {}, {}, {}
 	local speed = RT.Speed()
 	for k, st in ipairs(stops) do
 		local qs = {}
@@ -1540,13 +1740,15 @@ function RT.Worth(stops, start, here, level)
 			if not xp[q] and q ~= 0 then
 				local ql = Q and tonumber((Try(Q.Quest.questLevel, q))) or nil
 				xp[q] = RT.QuestXP(q, level, ql)
+				kxp[q] = Q and RT.KillXP(Q, q, level, Have(q)) or 0
 			end
 		end
 	end
 	local totalXP, totalMin = 0, 0
 	for q, x in pairs(xp) do
 		mins[q] = (own[q] or 0) * RT.PATH_FACTOR / speed / 60 + RT.QUEST_MINUTES
-		totalXP, totalMin = totalXP + x, totalMin + mins[q]
+		-- Its kills' XP too (the player, 2026-11-28: XP an hour, stage 1).
+		totalXP, totalMin = totalXP + x + (kxp[q] or 0), totalMin + mins[q]
 	end
 	local avg = totalMin > 0 and totalXP / totalMin or 0
 	-- Worth more than XP (the player, 2026-11-20): a class quest, and one whose reward is an upgrade.
@@ -1560,9 +1762,9 @@ function RT.Worth(stops, start, here, level)
 	local low = {}
 	for q, x in pairs(xp) do
 		local walk = mins[q] - RT.QUEST_MINUTES
-		if avg > 0 and x / mins[q] < avg * RT.LOW_SHARE and walk >= RT.LOW_MINUTES and not class[q] and not ups[q] then low[q] = true end
+		if avg > 0 and (x + (kxp[q] or 0)) / mins[q] < avg * RT.LOW_SHARE and walk >= RT.LOW_MINUTES and not class[q] and not ups[q] then low[q] = true end
 	end
-	return xp, low, ups
+	return xp, low, ups, kxp
 end
 -- "1,300": a whole number with thousands marked.
 function RT.Thousands(n)
@@ -1803,7 +2005,7 @@ function RT.Zones(fresh)
 	local zones = {}
 	local function Zone(area)
 		local z = zones[area]
-		if not z then z = { area = area, quests = 0, inLog = 0, value = 0, givers = {} }; zones[area] = z end
+		if not z then z = { area = area, quests = 0, inLog = 0, value = 0, xp = 0, givers = {} }; zones[area] = z end
 		return z
 	end
 	-- To pick up: the same rules as the route's own pick ups.
@@ -1823,6 +2025,8 @@ function RT.Zones(fresh)
 					z.quests = z.quests + 1
 					-- A quest a few levels below gives less.
 					z.value = z.value + (f.ql >= level - 2 and 1 or 0.6)
+					-- Its XP, its reward and its kills (the player, 2026-11-28: XP an hour).
+					z.xp = z.xp + RT.QuestXP(id, level, f.ql) + RT.KillXP(Q, id, level, false)
 					z.low, z.high = math.min(z.low or f.ql, f.ql), math.max(z.high or f.ql, f.ql)
 					z.givers[#z.givers + 1] = { f.giver.x, f.giver.y, f.giver.name }
 				end
@@ -1836,7 +2040,11 @@ function RT.Zones(fresh)
 			local area
 			if Complete(id) then local fin = RT.TurnIn(Q, id, -1); area = fin and tonumber(fin.zone)
 			else area = tonumber((Try(Q.Quest.zoneOrSort, id))) end
-			if area and area > 0 then local z = Zone(area); z.inLog = z.inLog + 1; z.value = z.value + 1 end
+			if area and area > 0 then
+				local z = Zone(area)
+				z.inLog, z.value = z.inLog + 1, z.value + 1
+				z.xp = z.xp + RT.QuestXP(id, level, ql) + (Complete(id) and 0 or RT.KillXP(Q, id, level, true))
+			end
 		end
 	end
 	-- The time: the quests, and the way there (on foot or mounted; flight paths not yet).
@@ -1871,11 +2079,19 @@ function RT.Zones(fresh)
 			end
 			z.minutes = travel and math.max(isHere and 0 or 1, math.floor(travel + 0.5)) or nil
 			z.rate = z.value / ((z.quests + z.inLog) * RT.QUEST_MINUTES + (travel or RT.SEA_MINUTES))
+			-- XP an hour: its quests' XP over the same time (Where next is ranked by it; rate stays the
+			-- detour's measure).
+			z.xph = z.xp / ((z.quests + z.inLog) * RT.QUEST_MINUTES + (travel or RT.SEA_MINUTES)) * 60
 			z.givers = nil
 			if isHere then mine = z else others[#others + 1] = z end
 		end
 	end
-	local function Better(a, b) if a.rate ~= b.rate then return a.rate > b.rate end return a.zone < b.zone end
+	local function Better(a, b)
+		local x, y = a.xph or 0, b.xph or 0
+		if x ~= y then return x > y end
+		if a.rate ~= b.rate then return a.rate > b.rate end
+		return a.zone < b.zone
+	end
 	table.sort(others, Better)
 	-- The zone the player chose stays, however it ranks (or it would drop out of the list on the way).
 	while #others > RT.WHERE_MAX do
@@ -1896,6 +2112,7 @@ function RT.ZonesPart()
 	local out = {}
 	for _, z in ipairs(list) do
 		out[#out + 1] = O("zone", z.zone, "here", z.here, "toPickUp", z.quests, "inLog", z.inLog,
+			"xpPerHour", z.xph and math.floor(z.xph) or nil,
 			"levels", z.low and DG().Range(z.low, z.high) or nil, "minutesAway", (not z.here) and z.minutes or nil,
 			"via", (not z.here) and z.via or nil)
 	end
@@ -1920,7 +2137,8 @@ function RT.WhereText(z)
 	-- (the player, 2026-11-19: Ashenvale's "about 12 min away" didn't say it's over the sea)
 	local how = z.how == "fly" and " away by flight" or (z.how == "hearth" and " away by hearthstone")
 		or (z.how == "boat" and " away by boat") or " away"
-	return table.concat(bits, ", ") .. (z.minutes and (" · about " .. z.minutes .. " min" .. how) or "")
+	local ph = RT.PerHour(z.xph)
+	return table.concat(bits, ", ") .. (ph and (" · |cff19ff19" .. ph .. "|r") or "") .. (z.minutes and (" · about " .. z.minutes .. " min" .. how) or "")
 end
 
 -- The zone the arrow heads for: the one the player chose (Aim), else nil.
@@ -2070,14 +2288,21 @@ function RT.LevelTag(level)
 	local hex = type(c) == "table" and string.format("|cff%02x%02x%02x", B(c.r), B(c.g), B(c.b)) or "|cffffffff"
 	return hex .. "[" .. level .. "]|r "
 end
+-- A quest's XP on its line (the player, 2026-11-28: "display XP rewards of the quests in the route"):
+-- " · 1,450 XP" in grey, from the route's own figures, or "".
+function RT.XPTag(q)
+	local x = R.route and R.route.xp and R.route.xp[q]
+	local t = x and RT.XPText(x)
+	return t and (" |cff888888· " .. t .. "|r") or ""
+end
 function RT.GoalText(g)
 	if g.kind == "enter" then return "Enter " .. ns.Escape(g.title) .. (g.to and (" |cff888888(" .. ns.Escape(g.to) .. ")|r") or "") end
 	if g.kind == "pickup" and g.startItem then
 		return "Loot " .. ns.Escape(g.startItem) .. (g.startFrom and (" from " .. ns.Escape(g.startFrom)) or "")
-			.. " to start " .. RT.LevelTag(g.level) .. ns.Escape(g.title)
+			.. " to start " .. RT.LevelTag(g.level) .. ns.Escape(g.title) .. RT.XPTag(g.q)
 	end
-	if g.kind == "pickup" then return "Pick up " .. RT.LevelTag(g.level) .. ns.Escape(g.title) .. (g.fromName and (" from " .. ns.Escape(g.fromName)) or "") .. (g.later and " |cff888888(for later)|r" or "") end
-	if g.kind == "turnin" then return "Turn in " .. ns.Escape(g.title) .. (g.to and (" to " .. ns.Escape(g.to)) or "") end
+	if g.kind == "pickup" then return "Pick up " .. RT.LevelTag(g.level) .. ns.Escape(g.title) .. (g.fromName and (" from " .. ns.Escape(g.fromName)) or "") .. RT.XPTag(g.q) .. (g.later and " |cff888888(for later)|r" or "") end
+	if g.kind == "turnin" then return "Turn in " .. ns.Escape(g.title) .. (g.to and (" to " .. ns.Escape(g.to)) or "") .. RT.XPTag(g.q) end
 	local left = ns.Quests and ns.Quests.Left and ns.Quests.Left({ obj = ns.State and ns.State.Objectives and ns.State.Objectives(g.q) }) or nil
 	if g.buy and g.sub then
 		if g.drop then
@@ -2140,8 +2365,16 @@ end
 function RT.GroupText(gr)
 	local n = #gr.goals
 	if n == 1 then return RT.GoalText(gr.goals[1]) end
-	if gr.kind == "pickup" then return "Pick up " .. n .. " quests" .. (gr.to and (" from " .. ns.Escape(gr.to)) or "") end
-	if gr.kind == "turnin" then return "Turn in " .. n .. " quests" .. (gr.to and (" to " .. ns.Escape(gr.to)) or "") end
+	local function Total()
+		local sum, seen = 0, {}
+		for _, g in ipairs(gr.goals) do
+			if not seen[g.q] then seen[g.q] = true; sum = sum + (R.route and R.route.xp and R.route.xp[g.q] or 0) end
+		end
+		local t = RT.XPText(sum)
+		return t and (" |cff888888· " .. t .. "|r") or ""
+	end
+	if gr.kind == "pickup" then return "Pick up " .. n .. " quests" .. (gr.to and (" from " .. ns.Escape(gr.to)) or "") .. Total() end
+	if gr.kind == "turnin" then return "Turn in " .. n .. " quests" .. (gr.to and (" to " .. ns.Escape(gr.to)) or "") .. Total() end
 	local items, same = {}, true
 	for _, g in ipairs(gr.goals) do
 		if not (g.sub and g.buy) or g.q ~= gr.goals[1].q then same = false end
@@ -2747,6 +2980,9 @@ local function Build()
 	end
 	f.credit = Line(f, "GameFontDisableSmall", RT.W - 28)
 	f.credit:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 14, 36)
+	-- The pace (the player, 2026-11-28): XP an hour earned, the next level, and the route's own; above the credit.
+	f.pace = Line(f, "GameFontHighlightSmall", RT.W - 28)
+	f.pace:Hide()
 	-- Back, Skip, Rebuild.
 	f.back = ns.GearUI.Button(f, "Back", 60)
 	f.back:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 10, 10)
@@ -2895,7 +3131,7 @@ function RT.Draw()
 	pcall(RT.DrawMap)
 	if ns.RoutePins then pcall(ns.RoutePins.Refresh) end
 	local W = tonumber(f:GetWidth()) or RT.W
-	f.now:SetWidth(W - 32); f.nowSub:SetWidth(W - 32); f.credit:SetWidth(W - 28)
+	f.now:SetWidth(W - 32); f.nowSub:SetWidth(W - 32); f.credit:SetWidth(W - 28); f.pace:SetWidth(W - 28)
 	for _, l in ipairs(f.away) do l:SetWidth(W - 40) end
 	for _, b in ipairs(f.where) do b:SetWidth(W - 40); b.text:SetWidth(W - 40) end
 	local wl = RT.WhereLines(route)
@@ -2941,7 +3177,7 @@ function RT.Draw()
 	if sub then f.nowSub:Show() else f.nowSub:Hide() end
 	local bandH = 16 + math.max(20, tonumber(f.now:GetStringHeight()) or 20) + (sub and (3 + (tonumber(f.nowSub:GetStringHeight()) or 12)) or 0)
 	f.band:SetHeight(bandH)
-	local rest = { f.nextLabel, f.wayLabel, f.whereLabel, f.awayLabel, f.credit, f.back, f.skip, f.rebuild, f.grip, f.quit }
+	local rest = { f.nextLabel, f.wayLabel, f.whereLabel, f.awayLabel, f.credit, f.back, f.skip, f.rebuild, f.grip, f.quit, f.pace }
 	-- Folded: the current step alone.
 	if ui.compact then
 		for _, l in ipairs(f.thens) do l:Hide() end
@@ -3016,6 +3252,12 @@ function RT.Draw()
 	local away = RT.AwayLines(route)
 	local credit = RT.Credit(route)
 	f.credit:SetText(credit and ("|cff777777" .. credit .. "|r") or "")
+	local pace = RT.PaceText(route)
+	f.pace:SetText(pace or "")
+	f.pace:ClearAllPoints()
+	f.pace:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 14, credit and 50 or 36)
+	if pace then f.pace:Show() else f.pace:Hide() end
+	local paceH = pace and Row(f.pace) or 0
 	-- Where next, when the band isn't already saying it: the zones after the first.
 	local shownWhere = {}
 	if going then
@@ -3125,8 +3367,9 @@ function RT.Draw()
 	f.content:SetSize(W - 22, math.max(1, top - y + 4))
 	f.scroll:ClearAllPoints()
 	f.scroll:SetPoint("TOPLEFT", f, "TOPLEFT", 8, top)
-	f.scroll:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -14, credit and 50 or 38)
+	f.scroll:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -14, (credit and 50 or 38) + (pace and (paceH + 2) or 0))
 	if credit then y = y - 16 end
+	if pace then y = y - paceH - 2 end
 	-- As tall as what it shows, with room for the buttons (the player, 2026-11-19: text ran out of it),
 	-- or the player's own size.
 	if not f.sizing then f:SetHeight(ui.h and math.max(RT.MIN_H, math.min(RT.MAX_H, ui.h)) or math.max(RT.MIN_H, -y + 44)) end
@@ -3852,8 +4095,13 @@ function RT.Part()
 			if #inRuns < 6 then inRuns[#inRuns + 1] = ns.State.Text(g.title .. " (in " .. n .. ")", 120) end
 		end
 	end
+	-- XP an hour (the player, 2026-11-28): what the character earns, the next level at it, the route's own.
+	local earned, toLevel = RT.Pace()
+	local est = RT.RoutePace(route)
 	local going = RT.Traveling(route)
 	return O("zone", route.zone, "dungeonQuests", #inRuns > 0 and inRuns or nil, "step", i, "of", total, "steps", #steps > 0 and steps or nil,
+		"xpPerHour", earned and earned > 0 and math.floor(earned) or nil, "minutesToLevel", toLevel and math.floor(toLevel + 0.5) or nil,
+		"routeXpPerHour", est and math.floor(est) or nil,
 		"later", #later > 0 and later or nil, "waiting", #waiting > 0 and waiting or nil, "skipped", skipped > 0 and skipped or nil,
 		"headingTo", going and going.zone or nil, "classQuest", route.classLine)
 end
@@ -4281,7 +4529,19 @@ local function OrderAcross(route, raw, chains, extra, here)
 		return c
 	end
 	route.stops = RT.Order(stops, { x = here.x, y = here.y }, here, rules, Cost)
+	route.start, route.here = route.start or { x = here.x, y = here.y }, route.here or here
 	route.rules = rules
+	-- Each quest's XP, for its lines and the pace (the questing route has them from RT.Worth).
+	local Q, level = L(), Level()
+	route.xp, route.kxp = {}, {}
+	for _, s in ipairs(route.stops) do
+		for _, g in ipairs(s.goals) do
+			if g.q and g.q > 0 and not route.xp[g.q] then
+				route.xp[g.q] = RT.QuestXP(g.q, level, Q and tonumber((Try(Q.Quest.questLevel, g.q))))
+				route.kxp[g.q] = Q and RT.KillXP(Q, g.q, level, Have(g.q)) or 0
+			end
+		end
+	end
 	return route
 end
 

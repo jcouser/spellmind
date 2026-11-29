@@ -3672,6 +3672,7 @@ function RT.ArrowTarget()
 		if target and here and RT.StopMap(cur) ~= here.map then
 			local plan = RT.PlanTo(cur.key, { map = RT.StopMap(cur), x = cur.x, y = cur.y }, { text, "Your next step." }, cur.zoneName)
 			if plan then local t = RT.PlanTarget(plan); if t then t.step = cur end; return t end
+			if RT.OnTaxi() then return { text = "In flight", sub = "The way on is worked out when you land.", legs = {}, away = true, step = cur } end
 			local way = RT.WayTo(cur.key, target)
 			local legs = Legs(way, target, { text, "Your next step." }, cur.zoneName)
 			if way and way.how == "hearth" then
@@ -4361,10 +4362,14 @@ function RT.NoteFlight()
 	if onTaxi and not R.routeTaxi then
 		local from = R.routeGround and NearestFlight(R.routeGround)
 		R.routeTaxi = { from = from and from.name, at = GetTime() }
+		-- With its landing known (TakeTaxiNode), the ways planned on the ground are planned again from it (RT.Landing);
+		-- else the route's own plan, its flight in it, stays (RT.AirborneLegs).
+		if R.routeTaxiTo then R.routePlan, R.routeWay = nil, nil end
 	elseif not onTaxi and R.routeTaxi then
 		local to = NearestFlight(w)
 		local t = R.routeTaxi
 		R.routeTaxi = nil
+		R.routeTaxiTo = nil
 		if t.from and to and to.name ~= t.from then
 			ns.db.routeFlightTimes = type(ns.db.routeFlightTimes) == "table" and ns.db.routeFlightTimes or {}
 			ns.db.routeFlightTimes[t.from .. ">" .. to.name] = math.floor(GetTime() - t.at + 0.5)
@@ -4372,6 +4377,25 @@ function RT.NoteFlight()
 		if R.routeAfterTaxi then RT.Landed() end
 	end
 	if not onTaxi then R.routeGround = w end
+end
+
+-- Where a flight goes (the player, 2026-11-29: mid-flight the way there began "Cross into Eastern
+-- Kingdoms, Cross into Wetlands", planned from the air over the continent's map): the flight map's
+-- node taken, by its name as World.lua keeps the flight paths.
+-- Hooked once, at login.
+ns.On("PLAYER_LOGIN", function()
+	if R.taxiHooked or type(hooksecurefunc) ~= "function" or type(rawget(_G, "TakeTaxiNode")) ~= "function" then return end
+	R.taxiHooked = true
+	hooksecurefunc("TakeTaxiNode", function(i)
+		local n = Try(rawget(_G, "TaxiNodeName"), i)
+		R.routeTaxiTo = type(n) == "string" and n ~= "" and ns.State.Text(n) or nil
+	end)
+end)
+-- On a flight: where it lands, { name, c, x, y, map } (RT.Flights'), or nil when that isn't known.
+function RT.Landing()
+	if not RT.OnTaxi() or not R.routeTaxiTo then return nil end
+	for _, f in ipairs(RT.Flights()) do if f.name == R.routeTaxiTo then return f end end
+	return nil
 end
 
 function RT.NoteOutside()
@@ -4982,7 +5006,7 @@ end
 -- no path is known (the crossings don't join the two zones).
 function RT.Plan(from, to, speed)
 	speed = speed or RT.RUN_SPEED
-	local fw, tw = from.map and World(from.map, from.x, from.y), to.map and World(to.map, to.x, to.y)
+	local fw, tw = from.w or (from.map and World(from.map, from.x, from.y)), to.map and World(to.map, to.x, to.y)
 	if not fw or not tw then return nil end
 	local nodes = {}
 	local function Node(n) nodes[#nodes + 1] = n; n.i = #nodes; return n end
@@ -5053,7 +5077,15 @@ function RT.PlanTo(key, to, destTip, destZone)
 	if c and c.key == key and (GetTime() - c.at < RT.WAY_KEEP or RT.OnTaxi()) then return c.legs end
 	local here = RT.Here()
 	local legs
-	if here and to.map then
+	local land = RT.Landing()
+	if land and land.map and to.map then
+		-- In the air: from the landing on, the landing first ("In flight to …", RT.AirborneLegs).
+		local path = RT.Plan({ map = land.map, w = land }, to, RT.Speed())
+		legs = path and RT.PlanLegs(path, destTip, destZone) or {}
+		table.insert(legs, 1, { world = land, map = land.map, zone = ZoneOf(land.map), landing = true, tip = { "Fly to " .. Short(land.name), "Land at the flight master there" } })
+	elseif RT.OnTaxi() then
+		legs = nil -- in the air, the landing not known: nothing rather than a way from the air
+	elseif here and to.map then
 		local path = RT.Plan({ map = here.map, x = here.x, y = here.y }, to, RT.Speed())
 		if path then legs = RT.PlanLegs(path, destTip, destZone) end
 	end

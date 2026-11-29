@@ -2437,6 +2437,26 @@ test('a class line\'s objectives placed though the quest has a category, not a z
   assert.ok(buy && buy.buy === 'Leaded Vial' && buy.from === 'Vial Seller', 'the vial, bought: ' + JSON.stringify(gs));
 });
 
+test('a flight the route didn\'t plan: the way on from where it lands ("In flight to …"), never "Cross into Eastern Kingdoms" from the air (the player, 2026-11-29)', () => {
+  const vm = newVM({ before: ZONE + PREP + TAXI + `
+    TakeTaxiNode = function(i) end` }).login().advance(9);
+  vm.run('STUB.FireEvent("TAXIMAP_OPENED")');
+  vm.slash('route');
+  vm.run('NS.Route.SetMode("dungeon", "The Deadmines")');
+  // Taken off for Sentinel Hill (the flight map's node 2), now over the continent.
+  vm.run('TakeTaxiNode(2); STUB.onTaxi = true; UnitOnTaxi = function() return STUB.onTaxi end; NS.Route.NoteFlight()');
+  assert.equal(vm.evaluate('NS.R.routeTaxiTo'), 'Sentinel Hill, Westfall');
+  vm.run('STUB.player.map, STUB.player.x, STUB.player.y = 1415, 0.5, 0.11');
+  const legs = () => { const o = vm.json('(function() local o = {} for _, l in ipairs(NS.Route.ArrowTarget().legs) do o[#o + 1] = l.tip[1] end return o end)()'); return Array.isArray(o) ? o : Object.values(o); };
+  const d = legs();
+  assert.match(d[0], /^In flight to Sentinel Hill/, JSON.stringify(d));
+  assert.ok(!d.some(x => /^Cross into/.test(x)), JSON.stringify(d));
+  // Where it lands not known (taken off before a /reload): nothing rather than a way from the air.
+  vm.run('NS.R.routeTaxiTo = nil; NS.R.routePlan = nil; NS.R.routeWay = nil');
+  assert.equal(vm.evaluate('NS.Route.ArrowTarget().text'), 'In flight');
+  assert.deepEqual(legs(), []);
+});
+
 test('on a flight path the way there starts at the landing, "In flight to …"; the map line toward it (the player, 2026-11-20: it still began at the flight master left behind)', () => {
   const vm = newVM({ before: ZONE + MORE }).login().advance(9);
   vm.run(TAXI + '; STUB.FireEvent("TAXIMAP_OPENED")');

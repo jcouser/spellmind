@@ -1916,7 +1916,7 @@ test('Fastest leveling (the player, 2026-11-29): the slow quest is left out, sai
   assert.ok(!routeKeys(vm).includes(':709'), `left out: ${routeKeys(vm)}`);
   assert.ok(routeKeys(vm).includes(':700'), 'the rest stays');
   assert.deepEqual(vm.json('{ select(2, NS.Route.FastLeftOut()) }'), [1]);
-  assert.match(vm.evaluate('NS.Route.LeftText()'), / · 1 quest left out$/);
+  assert.match(vm.evaluate('NS.Route.LeftText()'), / · Fastest leveling: 1 quest left out$/);
   const part = JSON.parse(vm.evaluate('NS.State.JSON.encode(NS.Advisor.Part())'));
   assert.equal(part.route.mode, 'fastest leveling');
   assert.deepEqual(part.route.leftOut, ["Hermit's Errand"]);

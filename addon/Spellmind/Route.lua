@@ -2071,7 +2071,7 @@ function RT.Worth(stops, start, here, level)
 	end
 	local low = {}
 	-- Each quest's XP a minute and its walking, against the route's (Fastest leveling, below).
-	local info = { rate = {}, walk = {}, avg = avg, class = class }
+	local info = { rate = {}, walk = {}, mins = mins, avg = avg, class = class }
 	for q, x in pairs(xp) do
 		local walk = mins[q] - base[q] - (kills[q] or 0) * RT.KillSeconds() / 60
 		info.rate[q], info.walk[q] = mins[q] > 0 and (x + (kxp[q] or 0)) / mins[q] or 0, walk
@@ -2082,11 +2082,13 @@ end
 
 -- Fastest leveling (the player, 2026-11-29, XP an hour stage 2: "Route for: All quests · Fastest
 -- leveling"): the route leaves out the quests that give little XP for their time, under RT.FAST_SHARE
--- of the route's XP a minute with RT.FAST_MINUTES of walking of their own or more. Never a class quest,
+-- of the route's XP a minute and taking RT.FAST_MINUTES or more: their own walking, their own time and
+-- their kills (the player, 2026-11-29: on, and nothing changed: own walking alone left out nothing in
+-- a zone where the stops are shared; and a quest at a shared stop still takes its time). Never a class quest,
 -- one whose reward is an upgrade, or one that opens another on the route. Decided once a zone (each
 -- quest when first seen: what's left out stays out, and isn't weighed again as the rest's pace rises),
 -- made again on Rebuild; Back brings them back. A switch on the Route tab (SpellmindDB.routeFast).
-RT.FAST_SHARE, RT.FAST_MINUTES = 0.6, 1
+RT.FAST_SHARE, RT.FAST_MINUTES = 0.6, 2
 RT.FAST_NUDGE = 1.25 -- a zone this much faster than here: said at the top of Where next
 function RT.FastOn() return (ns.db and ns.db.routeFast) and true or false end
 function RT.SetFast(on)
@@ -2134,7 +2136,7 @@ function RT.FastDrops(route, info, F)
 	for q, rate in pairs(info.rate) do
 		if not F.seen[q] and not F.kept[q] then
 			F.seen[q] = true
-			if rate < info.avg * RT.FAST_SHARE and (info.walk[q] or 0) >= RT.FAST_MINUTES and not info.class[q]
+			if rate < info.avg * RT.FAST_SHARE and (info.mins[q] or 0) >= RT.FAST_MINUTES and not info.class[q]
 				and not (route.ups and route.ups[q]) and not opens[q] and q > 0 then
 				out[q] = titles[q] or ("quest " .. q)
 			end
@@ -2727,9 +2729,13 @@ function RT.LeftText()
 		end
 	end
 	if left == 0 then return "" end
+	-- Fastest leveling said while it's on, what it left out or not (the player, 2026-11-29: "didn't see
+	-- any change").
 	local _, out = RT.FastLeftOut()
-	return left .. (left == 1 and " step left" or " steps left") .. (skipped > 0 and (" · " .. skipped .. " skipped") or "")
-		.. (out > 0 and (" · " .. out .. (out == 1 and " quest" or " quests") .. " left out") or "")
+	local route = R.route
+	local fast = RT.FastOn() and route and not route.prep and not route.classLine
+		and (" · Fastest leveling: " .. (out > 0 and (out .. (out == 1 and " quest" or " quests") .. " left out") or "all worth doing")) or ""
+	return left .. (left == 1 and " step left" or " steps left") .. (skipped > 0 and (" · " .. skipped .. " skipped") or "") .. fast
 end
 
 -- How many of the route's stops are done (or skipped).

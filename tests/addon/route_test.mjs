@@ -509,13 +509,13 @@ const MORE = `
   Q[713] = { name = "Harvest Golems", zone = 40, level = 15, npc = 810 }
   Q[714] = { name = "Murloc Fins", zone = 40, level = 16, npc = 810 }
   Q[715] = { name = "The Defias Lair", zone = 40, level = 22, req = 20, npc = 810 }
-  -- These tests are about the way there and its time: a zone's size in levels and the way on after it
+  -- These tests are about the way there and its time: a zone's XP volume in its rank and the way on after it
   -- (2026-11-29) are tested on their own.
-  NS.Route.ZONE_LEVELS, NS.Route.LEAVE_MINUTES = 0.001, 0`;
+  NS.Route.VOLUME_WEIGHT, NS.Route.LEAVE_MINUTES = 0, 0`;
 
 test('Where next ranks a zone worth a level or more over a nearer one of a couple of quests, though that one\'s XP an hour is higher (the player, 2026-11-29: "we want to gain a level or two in a zone")', () => {
   const vm = newVM({ before: ZONE + MORE + `
-    NS.Route.ZONE_LEVELS, NS.Route.LEAVE_MINUTES = 1, 5
+    NS.Route.VOLUME_WEIGHT, NS.Route.LEAVE_MINUTES = 1, 5
     -- Ironforge's two quests: 6,000 XP, near. Westfall's three: 12,000, farther. A level is 14,400.
     LibQuestieDB.Support.Get = function(name) if name == "QuestXP" then return { db = {
       [710] = { 15, 3000 }, [711] = { 16, 3000 }, [712] = { 14, 4000 }, [713] = { 15, 4000 }, [714] = { 16, 4000 } } } end end` }).login().advance(9);

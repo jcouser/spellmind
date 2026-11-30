@@ -1954,7 +1954,7 @@ end
 -- this character (quests it can pick up there now, at its level, not done, and its log's quests there),
 -- against the time it takes to get there and do them. Needs QuestieDB.
 RT.WHERE_SHOWN = 5 -- lines: a class quest, up to RT.WHERE_DUNGEONS dungeons, then zones
-RT.ZONE_LEVELS = 1 -- a zone worth this many levels or more is ranked at its full XP an hour; less, in proportion
+RT.VOLUME_WEIGHT = 1 -- in a zone's rank, its total XP counts this much against its XP an hour (both as shares of the best)
 RT.LEAVE_MINUTES = 5 -- going to a zone: this long again to the one after, in its rank
 RT.WHERE_ZONES = 3 -- of them zones, at most
 RT.WHERE_MAX = 5 -- other zones kept (for the tracker and the AI)
@@ -2280,19 +2280,26 @@ function RT.Zones(fresh)
 			-- XP an hour: its quests' XP over the same time (Where next is ranked by it; rate stays the
 			-- detour's measure).
 			z.xph = z.mins > 0 and z.xp / (z.mins + (travel or RT.SEA_MINUTES)) * 60 or nil
-			-- Worth going for (the player, 2026-11-29: "we want to gain a level or two in a zone", not a zone of
-			-- two quests): its XP in levels, and the score it's ranked by: its XP an hour with the way on after
-			-- it too (RT.LEAVE_MINUTES), less for a zone worth under RT.ZONE_LEVELS levels.
+			-- Its XP in levels (shown: "~1.3 levels"), and its pace with the way on after it too
+			-- (RT.LEAVE_MINUTES), for its rank (below).
 			local levelXP = tonumber((Try(UnitXPMax, "player"))) or 0
 			z.levels = levelXP > 0 and z.xp / levelXP or nil
-			if z.mins > 0 then
-				local rate = z.xp / (z.mins + (travel or RT.SEA_MINUTES) + (isHere and 0 or RT.LEAVE_MINUTES)) * 60
-				z.score = rate * (z.levels and math.min(1, z.levels / RT.ZONE_LEVELS) or 1)
-			end
+			z.pace = z.mins > 0 and z.xp / (z.mins + (travel or RT.SEA_MINUTES) + (isHere and 0 or RT.LEAVE_MINUTES)) * 60 or 0
 			z.givers, z.ids = nil, nil
 			if isHere then mine = z else others[#others + 1] = z end
 		end
 	end
+	-- The rank (the player, 2026-11-29: "the total XP volume plus XP an hour"; not a zone of two quests
+	-- because it's near): its pace as a share of the best pace, plus RT.VOLUME_WEIGHT times its XP as a
+	-- share of the most XP.
+	local bestPace, bestXP = 0, 0
+	for _, z in ipairs(others) do bestPace, bestXP = math.max(bestPace, z.pace or 0), math.max(bestXP, z.xp or 0) end
+	if mine then bestPace, bestXP = math.max(bestPace, mine.pace or 0), math.max(bestXP, mine.xp or 0) end
+	local function Score(z)
+		return (bestPace > 0 and (z.pace or 0) / bestPace or 0) + RT.VOLUME_WEIGHT * (bestXP > 0 and (z.xp or 0) / bestXP or 0)
+	end
+	for _, z in ipairs(others) do z.score = Score(z) end
+	if mine then mine.score = Score(mine) end
 	local function Better(a, b)
 		local x, y = a.score or 0, b.score or 0
 		if x ~= y then return x > y end

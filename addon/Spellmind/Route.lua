@@ -2352,6 +2352,11 @@ function RT.WhereText(z)
 	-- The quests they open, and the ones the zone's XP gets you to (the player, 2026-11-28).
 	if (z.after or 0) > 0 then bits[#bits + 1] = "+" .. z.after .. " after them" end
 	if z.inLog > 0 then bits[#bits + 1] = z.inLog .. " in your log" end
+	-- Its quests' levels, on the first count (the player, 2026-11-29: why nine quests in Desolace beat a
+	-- dozen in Duskwood): "3 quests to pick up (level 30–36), +6 after them".
+	if z.low and z.high and bits[1] and (z.quests or 0) + (z.after or 0) > 0 then
+		bits[1] = bits[1] .. " (level " .. (z.low == z.high and z.low or (z.low .. "–" .. z.high)) .. ")"
+	end
 	-- (the player, 2026-11-19: Ashenvale's "about 12 min away" didn't say it's over the sea)
 	local how = z.how == "fly" and " away by flight" or (z.how == "hearth" and " away by hearthstone")
 		or (z.how == "boat" and " away by boat") or " away"

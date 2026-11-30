@@ -544,7 +544,7 @@ test('Where next counts what a zone\'s quests open: the follow-ups after them, a
   const west = vm.json('(function() for _, z in ipairs(NS.Route.Zones(true)) do if z.zone == "Westfall" then return { q = z.quests, after = z.after, text = NS.Route.WhereText(z) } end end end)()');
   assert.equal(west.q, 3, 'open now: the stew, the golems, the fins');
   assert.equal(west.after, 3, 'after them: both follow-ups, and the one at 17 their XP takes you to; not the one at 25');
-  assert.match(west.text.replace(/\|c[0-9a-f]{8}|\|r/g, ''), /^3 quests to pick up, \+3 after them · ~/, west.text);
+  assert.match(west.text.replace(/\|c[0-9a-f]{8}|\|r/g, ''), /^3 quests to pick up \(level 14–17\), \+3 after them · ~/, west.text);
   const zones = JSON.parse(vm.evaluate('NS.State.JSON.encode(NS.Route.ZonesPart())'));
   assert.equal(zones.find(z => z.zone === 'Westfall').opensAfter, 3, 'the AI has it too');
 });
@@ -586,7 +586,7 @@ test('Where next: the zones by quests left for this character and the time to ge
   // Three steps left here: the tracker shows Where next, each line a pin at that zone's quest givers.
   vm.slash('route');
   assert.equal(vm.evaluate('SpellmindRoute.whereLabel:GetText()'), 'Where next');
-  assert.equal(vm.evaluate('SpellmindRoute.where[1].text:GetText()'), '|cffffd100Ironforge:|r 2 quests to pick up · ~0.2 levels · |cff19ff19~7.1k XP/hr|r · about 10 min away');
+  assert.equal(vm.evaluate('SpellmindRoute.where[1].text:GetText()'), '|cffffd100Ironforge:|r 2 quests to pick up (level 15–16) · ~0.2 levels · |cff19ff19~7.1k XP/hr|r · about 10 min away');
   // A click on a zone: the arrow points the way there (steps still left here), marked; again: back.
   // (The steps here wait: the band says where you're going, and the first line is "Quest here instead".)
   vm.run('SpellmindRoute.where[2].scripts.OnClick(SpellmindRoute.where[2]); NS.Route.ArrowUpdate()');
@@ -608,7 +608,7 @@ test('Where next: done here, the band names the next zone and Go pins it', () =>
   vm.run('STUB.quests = {}; for id = 700, 704 do STUB.completed[id] = true end');
   vm.slash('route');
   assert.match(vm.evaluate('SpellmindRoute.now:GetText()'), /Done here at your level.*Next: .*Ironforge/);
-  assert.match(vm.evaluate('SpellmindRoute.nowSub:GetText()'), /2 quests to pick up · ~0\.2 levels · \|cff19ff19~7\.1k XP\/hr\|r · about 10 min away/);
+  assert.match(vm.evaluate('SpellmindRoute.nowSub:GetText()'), /2 quests to pick up \(level 15–16\) · ~0\.2 levels · \|cff19ff19~7\.1k XP\/hr\|r · about 10 min away/);
   assert.equal(vm.evaluate('SpellmindRoute.whereLabel:GetText()'), 'Or');
   assert.match(vm.evaluate('SpellmindRoute.where[1].text:GetText()'), /Westfall/);
   vm.run('NS.Route.ArrowUpdate()');
@@ -699,7 +699,7 @@ test('travel by a flight path the character knows (the player, 2026-11-19): West
   assert.deepEqual([zones[1].minutesAway, zones[1].via], [5, 'fly Thelsamar to Sentinel Hill']);
   assert.equal(zones[2].via, undefined, 'Ironforge on foot');
   vm.slash('route');
-  assert.equal(vm.evaluate('SpellmindRoute.where[1].text:GetText()'), '|cffffd100Westfall:|r 3 quests to pick up · ~0.2 levels · |cff19ff19~10.3k XP/hr|r · about 5 min away by flight');
+  assert.equal(vm.evaluate('SpellmindRoute.where[1].text:GetText()'), '|cffffd100Westfall:|r 3 quests to pick up (level 14–16) · ~0.2 levels · |cff19ff19~10.3k XP/hr|r · about 5 min away by flight');
 });
 
 test('the flight map\'s spots are trusted only when the one you stand at comes out where you stand', () => {

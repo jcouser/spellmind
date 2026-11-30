@@ -32,7 +32,7 @@ Upload `Spellmind-<version>.zip` from the GitHub release, the same file, unchang
 
 ## Description
 
-As published (Markdown), 2026-11-14; the quest route added for 0.5.0 (2026-11-19) and described in full after its release (2026-11-20); class quests for 0.6.0; shared roads and a step per item for 0.6.5 (2026-11-21); the Linux app and "Check shared roads now" for 0.6.7 (2026-11-25); dungeons in Where next, dungeon quests kept for the run and the dimmed steps for 0.7.0 (2026-11-28); XP on the steps, the pace, Where next by XP an hour and the dungeon run for 0.8.0 (2026-11-29). Paste it into the project's description by hand. Keep it to what the addon does; anything that needs the app says so. The images come from this repository (raw.githubusercontent.com); renaming or moving one in docs/images breaks it here.
+As published (Markdown), 2026-11-14; the quest route added for 0.5.0 (2026-11-19) and described in full after its release (2026-11-20); class quests for 0.6.0; shared roads and a step per item for 0.6.5 (2026-11-21); the Linux app and "Check shared roads now" for 0.6.7 (2026-11-25); dungeons in Where next, dungeon quests kept for the run and the dimmed steps for 0.7.0 (2026-11-28); XP on the steps, the pace, Where next by XP an hour and the dungeon run for 0.8.0 (2026-11-29); zones ranked by XP volume and pace, the destination held, for 0.8.1 (2026-11-29). Paste it into the project's description by hand. Keep it to what the addon does; anything that needs the app says so. The images come from this repository (raw.githubusercontent.com); renaming or moving one in docs/images breaks it here.
 
 > **Spellmind** is a companion for **WoW Forever** that knows your character as you play: your quests, gear, bags, talents, spells and professions. It plans your quest route on the roads players really walk, tells you what to do next, and with the free Spellmind app, it becomes an **AI chatbot** you can ask anything about your character, right in the game.
 >
@@ -67,8 +67,8 @@ As published (Markdown), 2026-11-14; the quest route added for 0.5.0 (2026-11-19
 >
 > ### Where next, and the way there
 >
-> - **When a zone runs dry,** Spellmind ranks the best zones for your level by the XP an hour their quests give you (the quests they lead to and those that open as you level included), against the time to get there. Dungeons with quests for you are suggested too.
-> - **Pick one, and the route takes you there,** holding to it through the zones on the way until you arrive. "Quest here instead" changes your mind.
+> - **When a zone runs dry,** Spellmind ranks the best zones for your level by how much XP their quests hold for you (the quests they lead to and those that open as you level included) and how fast, the time to get there counted: a zone worth a level or two comes before a quick stop of two quests. Each says what it's worth ("~0.8 levels") and its quests' levels. Dungeons with quests for you are suggested too.
+> - **Pick one, and the route takes you there,** holding to it through the zones on the way until you arrive; done in a zone, the one it suggests is held the same way once you leave. "Quest here instead" changes your mind, and says what each zone pays.
 > - **The way there, leg by leg:** the flight paths you know, the roads between zones, the tram, the boats and your hearthstone. The arrow and the map follow them.
 >
 > ![Done in a zone: the best next zone for your level, by flight](https://raw.githubusercontent.com/jcouser/spellmind/main/docs/images/route-where-next.png)

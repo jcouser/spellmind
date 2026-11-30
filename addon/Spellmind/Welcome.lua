@@ -200,6 +200,14 @@ WL.NEWS = {
 			"\"Worth skipping?\" counts the XP and the time of a quest's kills too.",
 			"Where next says how many quests a zone opens after the ones you can take now: \"3 quests to pick up, +5 after them\".",
 		} },
+	{ version = "0.8.1",
+		changes = {
+			"Where next ranks zones by how much XP they hold as well as how fast: a zone worth a level or two comes before a quick stop of two quests. Each zone says what it's worth (\"~0.8 levels\") and its quests' levels.",
+			"Heading to the next zone, it's held until you get there, through the zones on the way and a /reload. \"Quest here instead\" says what each pays.",
+			"To another continent, the way there goes on past the boat, through Kalimdor's zones.",
+			"On a flight, the way on starts where you land.",
+			"After a dungeon run, its prep no longer sends you back in when only turn-ins are left.",
+		} },
 }
 
 -- What each news's "Try it now" does: the route on, and its tab.

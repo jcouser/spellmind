@@ -67,8 +67,8 @@ Turn it on in the **Route tab** (or `/sm route`). Spellmind plans your leveling 
 
 **Where next, and the way there**
 
-- **When a zone runs dry,** Spellmind ranks the best zones for your level by the XP an hour their quests give you (the quests they lead to and those that open as you level included), against the time to get there.
-- **Pick one, and the route takes you there,** holding to it through the zones on the way, and a reload, until you arrive. "Quest here instead" changes your mind.
+- **When a zone runs dry,** Spellmind ranks the best zones for your level by how much XP their quests hold for you (the quests they lead to and those that open as you level included) and how fast, the time to get there counted: a zone worth a level or two comes before a quick stop of two quests. Each says what it's worth ("~0.8 levels") and its quests' levels.
+- **Pick one, and the route takes you there,** holding to it through the zones on the way, and a reload, until you arrive; done in a zone, the one it suggests is held the same way once you leave. "Quest here instead" changes your mind, and says what each zone pays.
 - **The way there, leg by leg:** the flight paths you know, the roads between zones, the tram, the boats and your hearthstone. The route window lists the legs, and the arrow and the map follow them.
 
 **Ready for a dungeon:** pick a dungeon on the Route tab, from **Where next** (it suggests the ones at your level with quests for you), or **Route** on the Dungeons tab. Spellmind routes you through its quests and the questlines that open them, across zones, to its door, and the turn-ins after the run. It knows every WoW Forever dungeon's way in, what's picked up or handed in during the run, and what waits for what; while you quest, a dungeon's quests wait under "In a run of …" instead of being stops in the zone. **Back to questing** in the route window takes you back. Inside a dungeon, where the game gives no position, the route window lists the run: its quests and what's left of each, what to pick up inside, the items a boss drops that start a quest, and what to hand in before you leave.

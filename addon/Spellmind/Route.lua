@@ -1087,6 +1087,41 @@ local function Nowhere(route)
 	return route
 end
 
+-- Why a quest of this zone isn't on the route, the checks in the order Build makes them; nil when it
+-- is on it.
+function RT.WhyNot(Q, id, ctx, level, here, turnsHere, fast, planned, placed)
+	if fast and fast.drop[id] then return "left out by Fastest leveling (little XP for its time)" end
+	if placed[id] then return nil end
+	if planned and planned[id] then return "planned with another quest" end
+	if RT.Hidden(id) then return "hidden: the game doesn't show it" end
+	if RT.NotOffered(id) then return "its giver didn't offer it (the server said no)" end
+	if not DG().Fits(Q, id, ctx, function(q) return Have(q) end) then return "not for this character (race, class or profession)" end
+	if not RT.Known(id) then return "not known to the server yet" end
+	local miss = DG().Missing(id)
+	local open = #miss == 0
+	if not open then
+		open = true
+		for _, p in ipairs(miss) do if not turnsHere[p] then open = false end end
+	end
+	if not open then
+		local names = {}
+		for k, p in ipairs(miss) do if k <= 3 then names[#names + 1] = DG().Name(Q, p) or ("quest " .. p) end end
+		return "needs " .. table.concat(names, ", ") .. " first"
+	end
+	local req = tonumber((Try(Q.Quest.requiredLevel, id))) or 1
+	local ql = tonumber((Try(Q.Quest.questLevel, id))) or req
+	if req > level then return "needs level " .. req end
+	if ql < level - RT.BELOW then return "grey: level " .. ql .. ", too low for XP" end
+	if ql > level + RT.Above() + RT.LATER_ABOVE then return "level " .. ql .. ": more than " .. (RT.Above() + RT.LATER_ABOVE) .. " above you" end
+	local _, friendly, spot = DG().Giver(Q, id)
+	local mine = not friendly or not ctx.faction or tostring(friendly):find(ctx.faction == "Alliance" and "A" or "H", 1, true)
+	if not mine then return "given by the other faction" end
+	if not spot then return "no known spot for its giver" end
+	if spot.zone ~= here.area then return "given in another zone" end
+	if ql > level + RT.Above() then return "for later (level " .. ql .. ", over " .. RT.Above() .. " above you): picked up only when the route passes its giver" end
+	return "its objectives aren't in this zone"
+end
+
 function RT.Build()
 	if RT.Mode() == "dungeon" then return RT.BuildPrep(select(2, RT.Mode())) end
 	if RT.Mode() == "class" then return RT.BuildClass(select(2, RT.Mode())) end
@@ -1382,6 +1417,14 @@ function RT.Build()
 				end
 			end
 		end
+	end
+	-- Why each of this zone's quests isn't on the route (the player, 2026-11-29: "about 5 quests here
+	-- around level 33, curious as to why those were all skipped"): worked out when asked (RT.NotHere),
+	-- what it needs kept.
+	if index and index[here.area] then
+		local placedQ = {}
+		for _, r in ipairs(raw) do for _, g in ipairs(r.goals) do placedQ[g.q] = true end end
+		route.whyNot = { turnsHere = turnsHere, placed = placedQ, fast = fast, planned = planned, log = log }
 	end
 	route.after = after
 	-- Goals already done never show (a quest completed since the log was read, a pick up taken).
@@ -5824,6 +5867,46 @@ end
 -- logout. Its steps (spot, map, goals), its rules, where the order began, the quests worth skipping,
 -- and each objective's spawn spots here. Quests and places only: nothing about the character.
 RT.DEBUG_SPAWNS = 300
+-- This zone's quests not on the route: { { id, title, level, why } }.
+function RT.NotHere(route)
+	route = route or R.route
+	local w = route and route.whyNot
+	local Q = L()
+	if not w or not Q or not route.area then return {} end
+	local index = DG().Index()
+	local out = {}
+	local ctx, level, here = DG().Context(Q), Level(), route.here or RT.Here()
+	if not here then return out end
+	for _, id in ipairs(index and index[route.area] or {}) do
+		if not w.log[id] and not Done(id) then
+			local why = RT.WhyNot(Q, id, ctx, level, here, w.turnsHere, w.fast, w.planned, w.placed)
+			if why then out[#out + 1] = { id = id, title = DG().Name(Q, id) or ("quest " .. id), level = tonumber((Try(Q.Quest.questLevel, id))), why = why } end
+		end
+	end
+	return out
+end
+-- For /sm route why: "Name [33]: why", the ones for this character, nearest your level first;
+-- RT.WHY_NOT_LINES at most.
+RT.WHY_NOT_LINES = 15
+function RT.WhyNotLines()
+	local list = {}
+	local level = Level()
+	for _, e in ipairs(RT.NotHere()) do
+		local ql = e.level or 0
+		if not e.why:find("^not for this") and e.why ~= "given by the other faction" and ql >= level - RT.BELOW then list[#list + 1] = e end
+	end
+	table.sort(list, function(a, b)
+		local da, db = math.abs((a.level or 0) - level), math.abs((b.level or 0) - level)
+		if da ~= db then return da < db end
+		return a.title < b.title
+	end)
+	local out = {}
+	for k, e in ipairs(list) do
+		if k > RT.WHY_NOT_LINES then out[#out + 1] = "  (and " .. (#list - RT.WHY_NOT_LINES) .. " more)"; break end
+		out[#out + 1] = "  " .. e.title .. (e.level and (" [" .. e.level .. "]") or "") .. ": " .. e.why
+	end
+	return out, #list
+end
 function RT.Snapshot(whyLines, n)
 	local route = R.route
 	if not route or route.nowhere then return nil end
@@ -5883,6 +5966,7 @@ function RT.Snapshot(whyLines, n)
 		snap.classLines[#snap.classLines + 1] = { id = l.id, name = l.name, quests = qs }
 	end
 	for q in pairs(route.low or {}) do snap.low[#snap.low + 1] = q end
+	snap.notHere = RT.NotHere(route)
 	return snap
 end
 

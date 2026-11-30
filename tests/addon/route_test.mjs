@@ -1973,6 +1973,26 @@ test('Fastest leveling: a zone much faster than here is said first in Where next
   assert.equal(vm.evaluate('tostring(NS.Route.Faster(NS.R.route))'), 'nil');
 });
 
+test('/sm route why says why each of this zone\'s quests isn\'t on the route (the player, 2026-11-29: five level-33 quests "all skipped")', () => {
+  const vm = newVM({ before: ZONE + HERMIT + `
+    local Q = STUB.qdb.quests
+    Q[720] = { name = "Ogre Trouble", zone = 38, level = 20, npc = 802, obj = { { { 803 } }, {}, {} }, ender = 802 }
+    Q[721] = { name = "Trogg Bounty", zone = 38, level = 18, npc = 809, ender = 809 }
+    Q[722] = { name = "The Elder's Call", zone = 38, level = 16, req = 17, npc = 802, ender = 802 }` }).login().advance(9);
+  vm.run('NS.Route.SetFast(true); NS.Route.Build()');
+  const list = vm.json('NS.Route.NotHere()');
+  const why = Object.fromEntries((Array.isArray(list) ? list : Object.values(list)).map(e => [e.title, e.why]));
+  assert.match(why["Hermit's Errand"], /Fastest leveling/);
+  assert.match(why['Ogre Trouble'], /^level 20: more than 4 above you$/);
+  assert.match(why['Trogg Bounty'], /^for later \(level 18/);
+  assert.equal(why["The Elder's Call"], 'needs level 17');
+  assert.equal(why["Ironband's Excavation"], undefined, 'on the route: none');
+  vm.slash('route why');
+  const chat = vm.json('STUB.chat').join('\n');
+  assert.match(chat, /Quests here not on the route:/);
+  assert.match(chat, /Ogre Trouble \[20\]: level 20/);
+});
+
 test('skip chips (the player, 2026-11-19): the review\'s "Skip: <quest>" lines become buttons that skip that quest\'s steps', () => {
   const vm = session();
   vm.slash('route');

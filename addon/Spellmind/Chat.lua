@@ -707,6 +707,12 @@ SlashCmdList.SPELLMIND = function(msg)
 		local step = tonumber(why) or cur
 		local lines = ns.Route.Why(step)
 		for _, line in ipairs(lines) do ChatFrame("Spellmind: " .. line) end
+		-- This zone's quests not on the route, and why.
+		local notLines, n = ns.Route.WhyNotLines()
+		if n > 0 then
+			ChatFrame("Spellmind: Quests here not on the route:")
+			for _, line in ipairs(notLines) do ChatFrame("Spellmind: " .. ns.Escape(line)) end
+		end
 		-- Kept for working out the order away from the game (written at /reload).
 		local ok, snap = pcall(ns.Route.Snapshot, lines, step)
 		if ok and snap then

@@ -508,7 +508,25 @@ const MORE = `
   Q[712] = { name = "Westfall Stew", zone = 40, level = 14, npc = 810 }
   Q[713] = { name = "Harvest Golems", zone = 40, level = 15, npc = 810 }
   Q[714] = { name = "Murloc Fins", zone = 40, level = 16, npc = 810 }
-  Q[715] = { name = "The Defias Lair", zone = 40, level = 22, req = 20, npc = 810 }`;
+  Q[715] = { name = "The Defias Lair", zone = 40, level = 22, req = 20, npc = 810 }
+  -- These tests are about the way there and its time: a zone's size in levels and the way on after it
+  -- (2026-11-29) are tested on their own.
+  NS.Route.ZONE_LEVELS, NS.Route.LEAVE_MINUTES = 0.001, 0`;
+
+test('Where next ranks a zone worth a level or more over a nearer one of a couple of quests, though that one\'s XP an hour is higher (the player, 2026-11-29: "we want to gain a level or two in a zone")', () => {
+  const vm = newVM({ before: ZONE + MORE + `
+    NS.Route.ZONE_LEVELS, NS.Route.LEAVE_MINUTES = 1, 5
+    -- Ironforge's two quests: 6,000 XP, near. Westfall's three: 12,000, farther. A level is 14,400.
+    LibQuestieDB.Support.Get = function(name) if name == "QuestXP" then return { db = {
+      [710] = { 15, 3000 }, [711] = { 16, 3000 }, [712] = { 14, 4000 }, [713] = { 15, 4000 }, [714] = { 16, 4000 } } } end end` }).login().advance(9);
+  const zs = vm.json('(function() local o = {} for _, z in ipairs(NS.Route.Zones(true)) do if not z.here then o[#o + 1] = { zone = z.zone, xph = math.floor(z.xph), levels = math.floor(z.levels * 100) / 100 } end end return o end)()');
+  const list = Array.isArray(zs) ? zs : Object.values(zs);
+  const ifg = list.find(z => z.zone === 'Ironforge'), wf = list.find(z => z.zone === 'Westfall');
+  assert.ok(ifg.xph > wf.xph, `Ironforge pays more an hour: ${JSON.stringify(list)}`);
+  assert.ok(wf.levels > ifg.levels, 'but Westfall is worth more of a level');
+  assert.equal(list[0].zone, 'Westfall', JSON.stringify(list));
+  assert.match(vm.evaluate(`(function() for _, z in ipairs(NS.Route.Zones()) do if z.zone == "Westfall" then return NS.Route.WhereText(z) end end end)()`), /~0\.8 levels/);
+});
 
 test('Where next counts what a zone\'s quests open: the follow-ups after them, and quests at the level its XP takes you to (the player, 2026-11-28: Hillsbrad\'s "3 quests")', () => {
   const vm = newVM({ before: ZONE + MORE + `
@@ -568,7 +586,7 @@ test('Where next: the zones by quests left for this character and the time to ge
   // Three steps left here: the tracker shows Where next, each line a pin at that zone's quest givers.
   vm.slash('route');
   assert.equal(vm.evaluate('SpellmindRoute.whereLabel:GetText()'), 'Where next');
-  assert.equal(vm.evaluate('SpellmindRoute.where[1].text:GetText()'), '|cffffd100Ironforge:|r 2 quests to pick up · |cff19ff19~7.1k XP/hr|r · about 10 min away');
+  assert.equal(vm.evaluate('SpellmindRoute.where[1].text:GetText()'), '|cffffd100Ironforge:|r 2 quests to pick up · ~0.2 levels · |cff19ff19~7.1k XP/hr|r · about 10 min away');
   // A click on a zone: the arrow points the way there (steps still left here), marked; again: back.
   // (The steps here wait: the band says where you're going, and the first line is "Quest here instead".)
   vm.run('SpellmindRoute.where[2].scripts.OnClick(SpellmindRoute.where[2]); NS.Route.ArrowUpdate()');
@@ -590,7 +608,7 @@ test('Where next: done here, the band names the next zone and Go pins it', () =>
   vm.run('STUB.quests = {}; for id = 700, 704 do STUB.completed[id] = true end');
   vm.slash('route');
   assert.match(vm.evaluate('SpellmindRoute.now:GetText()'), /Done here at your level.*Next: .*Ironforge/);
-  assert.match(vm.evaluate('SpellmindRoute.nowSub:GetText()'), /2 quests to pick up · \|cff19ff19~7\.1k XP\/hr\|r · about 10 min away/);
+  assert.match(vm.evaluate('SpellmindRoute.nowSub:GetText()'), /2 quests to pick up · ~0\.2 levels · \|cff19ff19~7\.1k XP\/hr\|r · about 10 min away/);
   assert.equal(vm.evaluate('SpellmindRoute.whereLabel:GetText()'), 'Or');
   assert.match(vm.evaluate('SpellmindRoute.where[1].text:GetText()'), /Westfall/);
   vm.run('NS.Route.ArrowUpdate()');
@@ -681,7 +699,7 @@ test('travel by a flight path the character knows (the player, 2026-11-19): West
   assert.deepEqual([zones[1].minutesAway, zones[1].via], [5, 'fly Thelsamar to Sentinel Hill']);
   assert.equal(zones[2].via, undefined, 'Ironforge on foot');
   vm.slash('route');
-  assert.equal(vm.evaluate('SpellmindRoute.where[1].text:GetText()'), '|cffffd100Westfall:|r 3 quests to pick up · |cff19ff19~10.3k XP/hr|r · about 5 min away by flight');
+  assert.equal(vm.evaluate('SpellmindRoute.where[1].text:GetText()'), '|cffffd100Westfall:|r 3 quests to pick up · ~0.2 levels · |cff19ff19~10.3k XP/hr|r · about 5 min away by flight');
 });
 
 test('the flight map\'s spots are trusted only when the one you stand at comes out where you stand', () => {

@@ -150,6 +150,20 @@ test('a chain step with no prerequisite in Questie, but the quest before it name
   assert.deepEqual(vm.json('NS.Route.FollowUps(702)'), [703]);
 });
 
+test('a breadcrumb never holds the quest it leads to (the player, 2026-11-29: Down the Coast held behind The Shamed Lieutenant)', () => {
+  for (const how of ['breadcrumbForQuestId', 'breadcrumbs']) {
+    const vm = newVM({ before: ZONE + `
+      STUB.qdb.quests[703].single = nil
+      STUB.qdb.quests[702].next = 703
+      LibQuestieDB.Quest.nextQuestInChain = function(id) local q = STUB.qdb.quests[id]; return q and q.next end
+      LibQuestieDB.Quest.breadcrumbForQuestId = function(id) if "${how}" == "breadcrumbForQuestId" and id == 702 then return 703 end end
+      LibQuestieDB.Quest.breadcrumbs = function(id) if "${how}" == "breadcrumbs" and id == 703 then return { 702 } end end` }).login().advance(9);
+    vm.run('NS.Dungeons.Index()');
+    vm.advance(1);
+    assert.equal(vm.json('#NS.Dungeons.Missing(703)'), 0, how);
+  }
+});
+
 test('dungeon prep: the way in from Questie\'s dungeon table when Spellmind\'s own has none', () => {
   const vm = newVM({ before: ZONE + PREP + QDUNGEONS }).login().advance(9);
   vm.run('NS.Route.ENTRANCES = {}; NS.Route.SetMode("dungeon", "The Deadmines")');

@@ -72,13 +72,18 @@ if (fs.existsSync(chainsFile)) {
   }
 }
 
-// The quest whose next in chain each quest is (Spellmind's DG.prevOf).
+// The quest whose next in chain each quest is (Spellmind's DG.prevOf), a breadcrumb aside (it only
+// leads to the next: QuestieDB's breadcrumbForQuestId, or the next one's breadcrumbs).
 const prevOf = new Map();
 for (const k of meta.keys()) {
   const m = /^X-Quest-(\d+)-S$/.exec(k);
   if (!m) continue;
-  const nx = field(meta, 'Quest', +m[1], QUEST.nextQuestInChain, false);
-  if (nx && !prevOf.has(nx)) prevOf.set(nx, +m[1]);
+  const id = +m[1];
+  const nx = field(meta, 'Quest', id, QUEST.nextQuestInChain, false);
+  if (!nx || nx === id || prevOf.has(nx)) continue;
+  const crumb = field(meta, 'Quest', id, QUEST.breadcrumbForQuestId, false) === nx
+    || (field(meta, 'Quest', nx, QUEST.breadcrumbs, true) || []).includes(id);
+  if (!crumb) prevOf.set(nx, id);
 }
 
 // Who's named first in a quest's startedBy / finishedBy, with Questie's spot and zone for them.

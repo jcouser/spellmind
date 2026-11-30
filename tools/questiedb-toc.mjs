@@ -101,6 +101,6 @@ export function field(meta, kind, id, index, isTable) {
 }
 
 // QuestieDB's field indices (its src/meta/*Meta.lua) for what the review reads.
-export const QUEST = { name: 1, startedBy: 2, finishedBy: 3, objectives: 10, preQuestGroup: 12, preQuestSingle: 13, zoneOrSort: 17, nextQuestInChain: 22 };
+export const QUEST = { name: 1, startedBy: 2, finishedBy: 3, objectives: 10, preQuestGroup: 12, preQuestSingle: 13, zoneOrSort: 17, nextQuestInChain: 22, breadcrumbForQuestId: 27, breadcrumbs: 28 };
 export const NPC = { name: 1, spawns: 7, zoneID: 9 };
 export const OBJECT = { name: 1, zoneID: 5 };

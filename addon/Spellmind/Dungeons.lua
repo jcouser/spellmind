@@ -224,6 +224,23 @@ function DG.Index(done)
 	local classIds = {} -- every quest for a class (any), for DG.ClassLines
 	local prevOf = {} -- the quest whose next in chain is this one (QuestieDB's nextQuestInChain), by id
 	local nextOf = type(L.Quest.nextQuestInChain) == "function" and L.Quest.nextQuestInChain or nil
+	-- A breadcrumb (QuestieDB's breadcrumbForQuestId, or the next one's breadcrumbs) only leads to the
+	-- next: it's never needed for it (the player, 2026-11-29: Down the Coast and its chain in Southshore
+	-- held behind The Shamed Lieutenant, a Stormwind lead-in; QuestieDB flags 146 of the 155 links
+	-- with no prerequisite of their own as breadcrumbs).
+	local crumbFor = type(L.Quest.breadcrumbForQuestId) == "function" and L.Quest.breadcrumbForQuestId or nil
+	local crumbsOf = type(L.Quest.breadcrumbs) == "function" and L.Quest.breadcrumbs or nil
+	local function Crumb(id, nx)
+		if crumbFor then
+			local ok, b = pcall(crumbFor, id)
+			if ok and tonumber(b) == nx then return true end
+		end
+		if crumbsOf then
+			local ok, list = pcall(crumbsOf, nx)
+			for _, b in ipairs(ok and type(list) == "table" and list or {}) do if tonumber(b) == id then return true end end
+		end
+		return false
+	end
 	local function step()
 		local stop = math.min(#ids, i + DG.SCAN_PER_TICK - 1)
 		for k = i, stop do
@@ -240,7 +257,7 @@ function DG.Index(done)
 			if nextOf then
 				local okN, nx = pcall(nextOf, id)
 				nx = okN and tonumber(nx)
-				if nx and nx > 0 and nx ~= id and not prevOf[nx] then prevOf[nx] = id end
+				if nx and nx > 0 and nx ~= id and not prevOf[nx] and not Crumb(id, nx) then prevOf[nx] = id end
 			end
 		end
 		i = stop + 1

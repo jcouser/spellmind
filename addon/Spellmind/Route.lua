@@ -1829,8 +1829,10 @@ local function Minutes(m)
 end
 function RT.PaceText(route)
 	local bits = {}
-	local rate, toLevel = RT.Pace()
-	if rate and rate > 0 then
+	local rate, toLevel, last = RT.Pace()
+	if rate and rate > 0 and last then
+		bits[#bits + 1] = "|cff888888Last session " .. RT.PerHour(rate) .. "|r"
+	elseif rate and rate > 0 then
 		bits[#bits + 1] = "|cff19ff19Earning " .. RT.PerHour(rate) .. "|r"
 		if toLevel and toLevel < 600 then bits[#bits + 1] = "level " .. (Level() + 1) .. " in ~" .. Minutes(toLevel) end
 	end
@@ -1897,7 +1899,13 @@ RT.PACE_GAP = 600 -- at a login, samples older than this are another session's: 
 function RT.NotePace(login)
 	local p = PaceStore()
 	if not p then return end
-	if login and p.samples[#p.samples] and time() - p.samples[#p.samples].t > RT.PACE_GAP then p.samples = {} end
+	if login and p.samples[#p.samples] and time() - p.samples[#p.samples].t > RT.PACE_GAP then
+		-- The last session's pace kept, said until this one's is known (the player, 2026-11-30: "logging
+		-- back in, I'm not seeing an XP / hr").
+		local last = RT.PaceRate(p, p.samples[#p.samples].t)
+		if last and last > 0 then p.prev = math.floor(last) end
+		p.samples = {}
+	end
 	local xp, max = tonumber((Try(UnitXP, "player"))), tonumber((Try(UnitXPMax, "player")))
 	if not xp or not max then return end
 	local now = time()
@@ -1913,22 +1921,36 @@ function RT.NotePace(login)
 	while #s > 2 and s[2].t <= now - RT.PACE_WINDOW do table.remove(s, 1) end
 end
 -- XP an hour, and the minutes to the next level at it; nil until RT.PACE_MIN is known.
-function RT.Pace()
-	local p = PaceStore()
-	if not p or #p.samples == 0 then return nil end
-	local now, s = time(), p.samples
+-- XP an hour over the window up to now (the samples' gained by then), or nil under RT.PACE_MIN.
+function RT.PaceRate(p, now)
+	local s = p and p.samples
+	if not s or #s == 0 then return nil end
 	local from = now - RT.PACE_WINDOW
-	local base, t0 = nil, nil
+	local base, t0, gained = nil, nil, s[1].g
 	for _, x in ipairs(s) do
 		if x.t <= from then base, t0 = x.g, from end
+		if x.t <= now then gained = x.g end
 	end
 	if not base then base, t0 = s[1].g, s[1].t end
 	local span = now - t0
 	if span < RT.PACE_MIN then return nil end
-	local rate = (p.gained - base) / span * 3600
+	return (math.max(gained, now >= time() and p.gained or gained) - base) / span * 3600
+end
+-- XP an hour, the minutes to the next level at it, and true when it's the last session's (this one's
+-- not known yet).
+function RT.Pace()
+	local p = PaceStore()
+	if not p then return nil end
+	local rate = RT.PaceRate(p, time())
+	local last = false
+	if not rate then
+		rate = tonumber(p.prev)
+		if not rate then return nil end
+		last = true
+	end
 	if rate <= 0 then return 0, nil end
 	local xp, max = tonumber((Try(UnitXP, "player"))), tonumber((Try(UnitXPMax, "player")))
-	return rate, (xp and max and max > xp) and ((max - xp) / rate * 60) or nil
+	return rate, (xp and max and max > xp) and ((max - xp) / rate * 60) or nil, last
 end
 for _, ev in ipairs({ "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP" }) do ns.On(ev, function() pcall(RT.NotePace) end) end
 ns.On("PLAYER_LOGIN", function() pcall(RT.NotePace, true) end)
@@ -4644,7 +4666,8 @@ function RT.Part()
 		end
 	end
 	-- XP an hour (the player, 2026-11-28): what the character earns, the next level at it, the route's own.
-	local earned, toLevel = RT.Pace()
+	local earned, toLevel, lastSession = RT.Pace()
+	if lastSession then earned, toLevel = nil, nil end -- the last session's: not what it earns now
 	local est = RT.RoutePace(route)
 	local going = RT.Traveling(route)
 	-- The character's own pace, once some of it is learned: a kill's seconds, a quest's minutes.

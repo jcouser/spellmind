@@ -304,6 +304,27 @@ test("the player's own pace: a quest's time between turn-ins, less its kills, no
   assert.ok(vm.json('NS.Route.QuestMinutes()') < 3, vm.evaluate('NS.Route.QuestMinutes()'));
 });
 
+test('XP an hour after a login: the last session\'s, greyed, until this one\'s is known (the player, 2026-11-30)', () => {
+  const vm = newVM({ before: ZONE }).login().advance(9);
+  vm.run('STUB.player.xp, STUB.player.xpMax = 1000, 50000; STUB.FireEvent("PLAYER_XP_UPDATE")');
+  for (let k = 1; k <= 10; k++) vm.advance(60).run(`STUB.player.xp = ${1000 + 600 * k}; STUB.FireEvent("PLAYER_XP_UPDATE")`);
+  const before = vm.json('NS.Route.Pace()');
+  // Logged out an hour, back in.
+  vm.advance(3600).run('NS.Route.NotePace(true)');
+  const [rate, , last] = vm.json('{ NS.Route.Pace() }');
+  assert.equal(last, true);
+  assert.ok(Math.abs(rate - before) < before * 0.02, `${rate} vs ${before}`);
+  vm.slash('route');
+  vm.run('NS.Route.Draw()');
+  assert.match(vm.evaluate('SpellmindRoute.pace:GetText()').replace(/\|c[0-9a-f]{8}|\|r/g, ''), /^Last session ~[\d.]+k XP\/hr/);
+  assert.equal(JSON.parse(vm.evaluate('NS.State.JSON.encode(NS.Advisor.Part())')).route.xpPerHour, undefined, 'not to the AI as now');
+  // Five minutes of this session: its own.
+  for (let k = 1; k <= 6; k++) vm.advance(60).run(`STUB.player.xp = ${7000 + 100 * k}; STUB.FireEvent("PLAYER_XP_UPDATE")`);
+  const now = vm.json('{ NS.Route.Pace() }');
+  assert.equal(now[2], false);
+  assert.ok(now[0] < 10000, String(now[0]));
+});
+
 test('the order: 2-opt keeps a rule even where breaking it would be shorter', () => {
   const vm = session();
   // Two stops on a line: the turn-in nearer than the objective. Shorter would be turn-in first; the rule says no.

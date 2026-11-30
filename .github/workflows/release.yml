@@ -227,6 +227,7 @@ jobs:
             echo
             # What's new for this version (core/news.mjs), when it has an entry.
             node tools/release-notes.mjs "$v"
+            echo
             echo "### Downloads"
             echo
             echo "- **The app (Windows 10 and 11):** \`Spellmind-Setup-$v.exe\`. It installs the addon too."

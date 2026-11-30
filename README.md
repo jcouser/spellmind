@@ -55,11 +55,13 @@ Turn it on in the **Route tab** (or `/sm route`). Spellmind plans your leveling 
 - **Quests that fit you:** quests above your level wait until you're ready (or in a group), and ones you can't take aren't listed.
 - **The mobs nearest your way:** a kill or collect step goes to the group of mobs that's least out of your way, not just the biggest. In the Wetlands above, that turned 20,900 yards of walking into 16,100.
 - **Worth the walk?** A far quest that gives little XP for the walk is marked "worth skipping?" and comes later. Skip any step; Back brings it back.
+- **Fastest leveling:** a switch on the Route tab. The route leaves out the quests that give little XP for the time they take (class quests and upgrades always stay; Back brings the rest back), and Where next says when another zone levels you faster than here.
+- **Your own pace:** how long a kill and a quest really take you is measured as you play, per character, and goes into every XP an hour figure. `/sm route why` says why a step sits where it is, and why each of your zone's other quests isn't on the route.
 - **Up to date by itself:** steps tick off the moment you finish them, and the plan is made again when your quest log changes. It holds still while you're on a flight path, and picks up where you land.
 
 **On your screen**
 
-- **The route window:** your current step, then the next ones, numbered as on the map, each with what else is done at the same spot ("Also here: 2 to pick up") and each quest's XP. At the bottom, what you're earning an hour, when you'll level, and the route's own estimate. It stays on screen through reloads, where you put it and at the size you left it, and folds down to the current step alone.
+- **The route window:** your current step, then the next ones, numbered as on the map, each with what else is done at the same spot ("Also here: 2 to pick up") and each quest's XP. At the bottom, what you're earning an hour (your last session's, greyed, just after you log in), when you'll level, and the route's own estimate. It stays on screen through reloads, where you put it and at the size you left it, and folds down to the current step alone.
 - **The arrow:** points to your next step with the yards to it, along the roads you've walked rather than straight through a mountain: a road walked all the way round is followed, not a straight line over the top.
 - **The world map:** numbered steps, the current one gold; each objective's area shaded; a line from you to the current step and on through the rest.
 - **The minimap:** the current step and the next one, with thin lines to them. On the rim with an arrow when it's farther.

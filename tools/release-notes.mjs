@@ -17,7 +17,7 @@ export function releaseNotes(version, list = NEWS) {
   if (e.headline) {
     out.push(`### ${e.headline}`, '');
     if (e.tagline) out.push(e.tagline, '');
-    for (const f of e.features ?? []) out.push(`- **${f.title}:** ${f.text}`);
+    for (const f of e.features ?? []) out.push(`- **${f.title}${/[?!.]$/.test(f.title) ? "" : ":"}** ${f.text}`);
     if ((e.features ?? []).length) out.push('');
     if (e.note) out.push(`*${e.note}*`, '');
   }

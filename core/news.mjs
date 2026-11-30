@@ -176,6 +176,23 @@ export const NEWS = Object.freeze([
       'After a dungeon run, its prep no longer sends you back in when only turn-ins are left.',
     ]),
   }),
+  Object.freeze({
+    version: '0.9.0',
+    headline: 'Level at your pace',
+    tagline: 'Spellmind learns how fast you play, and can plan your route for the fastest leveling.',
+    features: Object.freeze([
+      Object.freeze({ title: 'Fastest leveling', text: 'A switch on the Route tab: the route leaves out the quests that give little XP for the time they take. Class quests and upgrades always stay, and Back brings the rest back.' }),
+      Object.freeze({ title: 'Faster somewhere else?', text: 'With Fastest leveling on, Where next says when another zone levels you faster than here, with both rates. One click to go; it never moves you by itself.' }),
+      Object.freeze({ title: 'It learns your pace', text: 'How long a kill and a quest really take you, measured as you play, goes into every XP an hour figure in place of a guess.' }),
+    ]),
+    note: 'Fastest leveling is off until you switch it on. Works best with Questie installed.',
+    changes: Object.freeze([
+      'Quests with only an optional lead-in before them are on your route again, like Southshore\'s Down the Coast and its chain: about 140 across the game were held back.',
+      '/sm route why also lists your zone\'s quests that aren\'t on the route, and why.',
+      'After you log in, the route window shows your last session\'s XP an hour until this one\'s is known.',
+      'Until it has learned yours, the XP an hour figures count 7 minutes a quest instead of 5: they were running high.',
+    ]),
+  }),
 ]);
 
 const parts = (v) => String(v ?? '').split('.').map((n) => parseInt(n, 10) || 0);

@@ -27,12 +27,12 @@ WL.TITLE = "Welcome to Spellmind"
 WL.INTRO = "Your companion for WoW Forever. It knows your character as you play, and says what to do next."
 -- The welcome shows the highlights of every version after this one (the last that players had): set it
 -- to the version before the one being published (docs/releasing.md).
-WL.FRESH_SINCE = "0.7.0"
+WL.FRESH_SINCE = "0.8.1"
 WL.TRY_ALWAYS = "route" -- the welcome's Try it now when nothing is new
 -- What's always there, after what's new. The quest route since 0.5.0 (published 2026-11-20): once it's no
 -- longer new, a new player still meets it here.
 WL.BASICS = {
-	{ icon = "Interface\\Icons\\INV_Misc_Map_01", title = "Your quest route", text = "Every pickup, objective and turn-in near you in the shortest order, an arrow, and the way on your maps. It plans dungeons and class questlines too. /sm route turns it on." },
+	{ icon = "Interface\\Icons\\INV_Misc_Map_01", title = "Your quest route", text = "Every pickup, objective and turn-in near you in the shortest order, each with its XP, an arrow, and the way on your maps. Where next ranks the zones by XP an hour, and it plans dungeons and class questlines too. /sm route turns it on." },
 	{ icon = "Interface\\Icons\\INV_Misc_Book_09", title = "A panel that knows your character", text = "Quests, Route, Dungeons, Gear, Talents, Spells, Professions and Gold, each saying what to do next. The minimap button or /sm opens it." },
 	{ icon = "Interface\\AddOns\\Spellmind\\Media\\Mark", title = "Nudges and tooltips", text = "A quiet nudge when spells wait at your trainer, talent points are unspent or gear is about to break, and Spellmind's lines on tooltips." },
 }
@@ -207,6 +207,21 @@ WL.NEWS = {
 			"To another continent, the way there goes on past the boat, through Kalimdor's zones.",
 			"On a flight, the way on starts where you land.",
 			"After a dungeon run, its prep no longer sends you back in when only turn-ins are left.",
+		} },
+	{ version = "0.9.0", try = "route",
+		headline = "Level at your pace",
+		tagline = "Spellmind learns how fast you play, and can plan your route for the fastest leveling.",
+		features = {
+			{ icon = "Interface\\Icons\\Ability_Rogue_Sprint", title = "Fastest leveling", text = "A switch on the Route tab: the route leaves out the quests that give little XP for the time they take. Class quests and upgrades always stay, and Back brings the rest back." },
+			{ icon = "Interface\\Icons\\Spell_Arcane_PortalStormWind", title = "Faster somewhere else?", text = "With Fastest leveling on, Where next says when another zone levels you faster than here, with both rates. One click to go; it never moves you by itself." },
+			{ icon = "Interface\\Icons\\INV_Misc_PocketWatch_01", title = "It learns your pace", text = "How long a kill and a quest really take you, measured as you play, goes into every XP an hour figure in place of a guess." },
+		},
+		note = "Fastest leveling is off until you switch it on. Works best with Questie installed.",
+		changes = {
+			"Quests with only an optional lead-in before them are on your route again, like Southshore's Down the Coast and its chain: about 140 across the game were held back.",
+			"/sm route why also lists your zone's quests that aren't on the route, and why.",
+			"After you log in, the route window shows your last session's XP an hour until this one's is known.",
+			"Until it has learned yours, the XP an hour figures count 7 minutes a quest instead of 5: they were running high.",
 		} },
 }
 

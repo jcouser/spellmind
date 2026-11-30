@@ -32,7 +32,7 @@ Upload `Spellmind-<version>.zip` from the GitHub release, the same file, unchang
 
 ## Description
 
-As published (Markdown), 2026-11-14; the quest route added for 0.5.0 (2026-11-19) and described in full after its release (2026-11-20); class quests for 0.6.0; shared roads and a step per item for 0.6.5 (2026-11-21); the Linux app and "Check shared roads now" for 0.6.7 (2026-11-25); dungeons in Where next, dungeon quests kept for the run and the dimmed steps for 0.7.0 (2026-11-28); XP on the steps, the pace, Where next by XP an hour and the dungeon run for 0.8.0 (2026-11-29); zones ranked by XP volume and pace, the destination held, for 0.8.1 (2026-11-29). Paste it into the project's description by hand. Keep it to what the addon does; anything that needs the app says so. The images come from this repository (raw.githubusercontent.com); renaming or moving one in docs/images breaks it here.
+As published (Markdown), 2026-11-14; the quest route added for 0.5.0 (2026-11-19) and described in full after its release (2026-11-20); class quests for 0.6.0; shared roads and a step per item for 0.6.5 (2026-11-21); the Linux app and "Check shared roads now" for 0.6.7 (2026-11-25); dungeons in Where next, dungeon quests kept for the run and the dimmed steps for 0.7.0 (2026-11-28); XP on the steps, the pace, Where next by XP an hour and the dungeon run for 0.8.0 (2026-11-29); zones ranked by XP volume and pace, the destination held, for 0.8.1 (2026-11-29); Fastest leveling and the learned pace for 0.9.0 (2026-11-30). Paste it into the project's description by hand. Keep it to what the addon does; anything that needs the app says so. The images come from this repository (raw.githubusercontent.com); renaming or moving one in docs/images breaks it here.
 
 > **Spellmind** is a companion for **WoW Forever** that knows your character as you play: your quests, gear, bags, talents, spells and professions. It plans your quest route on the roads players really walk, tells you what to do next, and with the free Spellmind app, it becomes an **AI chatbot** you can ask anything about your character, right in the game.
 >
@@ -52,6 +52,8 @@ As published (Markdown), 2026-11-14; the quest route added for 0.5.0 (2026-11-19
 > - **Quests that fit you:** quests above your level wait until you're ready (or in a group).
 > - **The mobs nearest your way:** a kill or collect step goes to the group of mobs that's least out of your way, not just the biggest.
 > - **Worth the walk?** A far quest that gives little XP for the walk is marked "worth skipping?" and comes later. Skip any step, and what needs it goes too; Back brings it back.
+> - **Fastest leveling:** a switch on the Route tab. The route leaves out the quests that give little XP for the time they take (class quests and upgrades always stay; Back brings the rest back), and Where next says when another zone levels you faster than here.
+> - **Your own pace:** how long a kill and a quest really take you is measured as you play, and goes into every XP an hour figure.
 > - **Each item where it's got:** a quest's goods each get their own step: "buy Bronze Tube from Billibub Cogspinner", "take the spool (on the ground)", or the mobs that drop it. When another quest in your log needs the same item, it says how many to buy. A vendor seen sold out is noticed, and the next one found.
 > - **Up to date by itself:** steps tick off the moment you finish them, and the plan is made again when your quest log changes. It holds still while you're on a flight path.
 >

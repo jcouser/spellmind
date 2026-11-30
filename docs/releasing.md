@@ -17,7 +17,7 @@ One version number for both parts: `app/desktop/package.json`, the addon's `## V
    - the screen-reading helper, with the pinned Zig, twice (it refuses to go on unless both builds are the same bytes);
    - the tests, the installer and the addon zip;
    - a **draft** release with `Spellmind-Setup-<v>.exe`, its `.blockmap`, `latest.yml` (the app's update feed), `Spellmind-<v>.zip` and `SHA256SUMS.txt`.
-4. Read the draft on GitHub. Add what changed to its notes. Publish it.
+4. Read the draft on GitHub. Its notes start with the version's What's new entry (`tools/release-notes.mjs`); add anything else. Publish it.
    - Installed apps see it within 6 hours (or at once with **Check now**), and offer it.
    - Don't edit or replace a published release's files: installed apps check the installer against `latest.yml`.
 5. Upload the same `Spellmind-<v>.zip` to CurseForge ([curseforge.md](curseforge.md)).

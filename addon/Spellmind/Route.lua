@@ -1188,7 +1188,7 @@ function RT.Build()
 		local way = me and there and RT.Travel(me, there, RT.Speed())
 		if not way then return false end
 		local value = 1 + #cands
-		if value / (2 * way.minutes + value * RT.QUEST_MINUTES) < RT.DetourBar() then return false end
+		if value / (2 * way.minutes + value * RT.QuestMinutes()) < RT.DetourBar() then return false end
 		local zname = AreaName(fin.zone)
 		Place("turnin", id, title, { x = finAt.spot.x, y = finAt.spot.y, map = finMap, zoneName = zname }, fin.name)
 		for _, c in ipairs(cands) do
@@ -1781,7 +1781,8 @@ end
 
 -- The route's own pace (the player, 2026-11-28: "the route window could report XP an hour"): the XP of
 -- the quests it turns in (their rewards and their kills) over its time, its way walked and
--- RT.QUEST_MINUTES a quest. XP an hour, or nil.
+-- RT.QuestMinutes() a quest (the player's, learned: its walking in it) or the way walked, whichever is
+-- longer. XP an hour, or nil.
 function RT.RoutePace(route)
 	route = route or R.route
 	if not route or not route.stops or #route.stops == 0 or not route.xp then return nil end
@@ -1798,7 +1799,7 @@ function RT.RoutePace(route)
 					n = n + 1
 					xp = xp + (route.xp[g.q] or 0) + (route.kxp and route.kxp[g.q] or 0)
 					local _, kills = RT.KillXP(Q, g.q, level, Have(g.q))
-					killMin = killMin + (kills or 0) * RT.KILL_SECONDS / 60
+					killMin = killMin + (kills or 0) * RT.KillSeconds() / 60
 				end
 			end
 			if prev and here and (st.map or route.map) == (prev.map or route.map) then yards = yards + RT.Yards(prev, st, here)
@@ -1808,11 +1809,13 @@ function RT.RoutePace(route)
 	end
 	-- Too few to say (the player, 2026-11-29: one turn-in left read "this route ~31k XP/hr" while earning 7.3k).
 	if n < RT.PACE_MIN_QUESTS or xp <= 0 then return nil end
-	local minutes = yards * RT.PATH_FACTOR / speed / 60 + maps * RT.MAP_MINUTES + n * RT.QUEST_MINUTES + killMin
+	local walk = yards * RT.PATH_FACTOR / speed / 60 + maps * RT.MAP_MINUTES + n * RT.QUEST_TALK
+	local minutes = math.max(n * RT.QuestMinutes(), walk) + killMin
 	return minutes > 0 and xp / minutes * 60 or nil
 end
 RT.MAP_MINUTES = 5 -- a stop on another map: this long to get there, in the route's pace
 RT.PACE_MIN_QUESTS = 3 -- the route's own pace only with this many turn-ins left on it
+RT.QUEST_TALK = 1 -- a quest's minutes at its giver and taker, walking aside
 
 -- What the character really earns (the player, 2026-11-28): the XP gained over the last RT.PACE_WINDOW,
 -- kept per character through /reload (SpellmindDB.routeUI.pace[ns.State.Key()]: { gained, last, max,
@@ -1870,6 +1873,140 @@ end
 for _, ev in ipairs({ "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP" }) do ns.On(ev, function() pcall(RT.NotePace) end) end
 ns.On("PLAYER_LOGIN", function() pcall(RT.NotePace, true) end)
 
+-- The character's own pace (the player, 2026-11-29: "learn the player's pace"): how long a kill and a
+-- quest really take, in place of RT.KILL_SECONDS and RT.QUEST_MINUTES. Kept per character
+-- (SpellmindDB.routeUI.learn[ns.State.Key()]: { killS, kills, questS, quests }), the last
+-- RT.LEARN_KILLS kills and RT.LEARN_QUESTS quests weighing most.
+--  * A kill: the time between two ticks of the log's kill or loot objectives (any quest's: the area's
+--    mobs are killed together), RT.LEARN_KILL_MAX at most (longer, the player was doing something
+--    else); a loot tick is RT.DROP_KILLS kills.
+--  * A quest: the time questing between turn-ins, less its kills' time, over the turn-ins (walking,
+--    talking, looting things, dying: all of it). Questing: on the ground, out of instances, not away
+--    (RT.LEARN_IDLE without moving, a fight, XP or the log changing). A dungeon quest's turn-in isn't
+--    counted (its run isn't in the time).
+-- Until enough is known, the defaults count as RT.LEARN_PRIOR_* of it.
+RT.LEARN_KILLS, RT.LEARN_QUESTS = 60, 20
+RT.LEARN_PRIOR_KILLS, RT.LEARN_PRIOR_QUESTS = 10, 3
+RT.LEARN_KILL_MAX = 120
+RT.LEARN_IDLE = 90
+RT.LEARN_KILL_RANGE, RT.LEARN_QUEST_RANGE = { 6, 90 }, { 1.5, 20 } -- seconds a kill, minutes a quest
+local function LearnStore()
+	local key = ns.State and ns.State.Key and Try(ns.State.Key)
+	if not ns.db or not key then return nil end
+	ns.db.routeUI = type(ns.db.routeUI) == "table" and ns.db.routeUI or {}
+	local all = type(ns.db.routeUI.learn) == "table" and ns.db.routeUI.learn or {}
+	ns.db.routeUI.learn = all
+	local p = type(all[key]) == "table" and all[key] or {}
+	all[key] = p
+	for _, k in ipairs({ "killS", "kills", "questS", "quests", "since", "sinceKill" }) do p[k] = tonumber(p[k]) or 0 end
+	return p
+end
+-- The learned pace blended with the default: (default × prior + total) / (prior + count), within range.
+local function Blend(total, n, default, prior, range)
+	local v = (default * prior + (total or 0)) / (prior + (n or 0))
+	return math.max(range[1], math.min(range[2], v))
+end
+function RT.KillSeconds()
+	local p = LearnStore()
+	if not p then return RT.KILL_SECONDS end
+	return Blend(p.killS, p.kills, RT.KILL_SECONDS, RT.LEARN_PRIOR_KILLS, RT.LEARN_KILL_RANGE)
+end
+function RT.QuestMinutes()
+	local p = LearnStore()
+	if not p then return RT.QUEST_MINUTES end
+	return Blend(p.questS and p.questS / 60, p.quests, RT.QUEST_MINUTES, RT.LEARN_PRIOR_QUESTS, RT.LEARN_QUEST_RANGE)
+end
+-- How much is known: kills, quests (whole numbers).
+function RT.Learned()
+	local p = LearnStore()
+	if not p then return 0, 0 end
+	return math.floor(p.kills + 0.5), math.floor(p.quests + 0.5)
+end
+-- Totals past their span shrink to it, so the recent weighs most.
+local function Span(p, total, n, span)
+	if p[n] > span then p[total], p[n] = p[total] * span / p[n], span end
+end
+
+-- Questing now? On the ground, out of instances, not away.
+R.learnActive = R.learnActive or 0 -- GetTime() of the last sign of play
+function RT.LearnBusy() R.learnActive = GetTime() end
+function RT.Questing()
+	if Try(rawget(_G, "UnitOnTaxi"), "player") or Try(rawget(_G, "UnitIsAFK"), "player") then return false end
+	local inside = Try(rawget(_G, "IsInInstance"))
+	if inside then return false end
+	return GetTime() - (R.learnActive or 0) <= RT.LEARN_IDLE
+end
+-- Once a second: the time questing, and whether the player moved (a sign of play).
+function RT.LearnTick()
+	local now = GetTime()
+	local dt = R.learnAt and math.min(5, now - R.learnAt) or 0
+	R.learnAt = now
+	local h = RT.Here()
+	if h then
+		local last = R.learnPos
+		if not last or last.map ~= h.map or math.abs(last.x - h.x) + math.abs(last.y - h.y) > 0.05 then RT.LearnBusy() end
+		R.learnPos = { map = h.map, x = h.x, y = h.y }
+	end
+	if Try(rawget(_G, "UnitAffectingCombat"), "player") then RT.LearnBusy() end
+	if dt > 0 and RT.Questing() then
+		local p = LearnStore()
+		if p then p.since = p.since + dt end
+	end
+end
+
+-- The log's kill and loot objectives: { [quest] = { [i] = fulfilled } }, as last seen (this session).
+R.learnObj = R.learnObj or nil
+function RT.LearnObjectives()
+	local QL = C_QuestLog
+	if type(QL) ~= "table" or type(QL.GetQuestObjectives) ~= "function" then return end
+	local seen, ticks = {}, 0
+	for id in pairs(ReadLog()) do
+		local was = R.learnObj and R.learnObj[id]
+		seen[id] = {}
+		for i, ob in ipairs(Try(QL.GetQuestObjectives, id) or {}) do
+			if type(ob) == "table" and (ob.type == "monster" or ob.type == "item") then
+				local got = tonumber(ob.numFulfilled) or 0
+				seen[id][i] = got
+				if was and was[i] and got > was[i] then
+					ticks = ticks + (got - was[i]) * (ob.type == "item" and RT.DROP_KILLS or 1)
+				end
+			end
+		end
+	end
+	local first = R.learnObj == nil
+	R.learnObj = seen
+	if first or ticks <= 0 then return end
+	RT.LearnBusy()
+	local now = GetTime()
+	local gap = R.learnKillAt and now - R.learnKillAt
+	R.learnKillAt = now
+	local p = LearnStore()
+	if not p or not gap or gap > RT.LEARN_KILL_MAX or not RT.Questing() then return end
+	p.killS, p.kills = p.killS + gap, p.kills + ticks
+	p.sinceKill = p.sinceKill + gap
+	Span(p, "killS", "kills", RT.LEARN_KILLS)
+end
+
+-- A turn-in: the questing time since the last one, less its kills', is its time.
+function RT.LearnTurnIn(id)
+	RT.LearnBusy()
+	local p = LearnStore()
+	if not p then return end
+	local own = math.max(0, p.since - p.sinceKill)
+	p.since, p.sinceKill = 0, 0
+	if (id and RT.DungeonOf(id)) or Try(rawget(_G, "IsInInstance")) then return end
+	-- Turn-ins together: the time was the first's; the others add a quest each.
+	p.questS, p.quests = p.questS + own, p.quests + 1
+	Span(p, "questS", "quests", RT.LEARN_QUESTS)
+end
+ns.On("QUEST_TURNED_IN", function(id) pcall(RT.LearnTurnIn, id) end)
+for _, ev in ipairs({ "QUEST_LOG_UPDATE", "QUEST_WATCH_UPDATE" }) do ns.On(ev, function() pcall(RT.LearnObjectives) end) end
+for _, ev in ipairs({ "QUEST_ACCEPTED", "PLAYER_XP_UPDATE", "PLAYER_REGEN_DISABLED" }) do ns.On(ev, function() RT.LearnBusy() end) end
+RT.LEARN_TICK = 1
+if C_Timer and C_Timer.NewTicker then
+	C_Timer.NewTicker(RT.LEARN_TICK, function() if ns.db then pcall(RT.LearnTick) end end)
+end
+
 RT.LOW_SHARE = 0.35 -- a quest under this share of the route's XP a minute ...
 RT.LOW_MINUTES = 2 -- ... and adding at least this many minutes of walking, is worth skipping?
 RT.LOW_LATER = 1.5 -- its stops' way this much dearer in the order: later
@@ -1899,7 +2036,7 @@ function RT.Worth(stops, start, here, level)
 	end
 	local totalXP, totalMin = 0, 0
 	for q, x in pairs(xp) do
-		mins[q] = (own[q] or 0) * RT.PATH_FACTOR / speed / 60 + RT.QUEST_MINUTES + (kills[q] or 0) * RT.KILL_SECONDS / 60
+		mins[q] = (own[q] or 0) * RT.PATH_FACTOR / speed / 60 + RT.QuestMinutes() + (kills[q] or 0) * RT.KillSeconds() / 60
 		-- Its kills' XP too (the player, 2026-11-28: XP an hour, stage 1).
 		totalXP, totalMin = totalXP + x + (kxp[q] or 0), totalMin + mins[q]
 	end
@@ -1914,7 +2051,7 @@ function RT.Worth(stops, start, here, level)
 	end
 	local low = {}
 	for q, x in pairs(xp) do
-		local walk = mins[q] - RT.QUEST_MINUTES - (kills[q] or 0) * RT.KILL_SECONDS / 60
+		local walk = mins[q] - RT.QuestMinutes() - (kills[q] or 0) * RT.KillSeconds() / 60
 		if avg > 0 and (x + (kxp[q] or 0)) / mins[q] < avg * RT.LOW_SHARE and walk >= RT.LOW_MINUTES and not class[q] and not ups[q] then low[q] = true end
 	end
 	return xp, low, ups, kxp
@@ -1959,7 +2096,10 @@ RT.LEAVE_MINUTES = 5 -- going to a zone: this long again to the one after, in it
 RT.WHERE_ZONES = 3 -- of them zones, at most
 RT.WHERE_MAX = 5 -- other zones kept (for the tracker and the AI)
 RT.WHERE_MIN = 2 -- fewer quests than this isn't somewhere to go next
-RT.QUEST_MINUTES = 5 -- a quest's time, on average: to the giver, the objectives, back
+-- A quest's time, on average, all but its kills: to the giver, the objectives, back. Until the
+-- character's own is learned (RT.QuestMinutes()); 7 for the player's first measure, 2026-11-28 (the
+-- route's estimate ~1.6x what they earned at 5).
+RT.QUEST_MINUTES = 7
 RT.RUN_SPEED, RT.MOUNT_LEVEL, RT.MOUNT_SPEED = 7, 40, 11 -- yards a second
 RT.PATH_FACTOR = 1.35 -- roads and hills: the way is longer than the straight line (AzerothGPS's measure)
 -- The player's own speed on foot or mounted (the game's: buffs, talents, the mount), else by level.
@@ -2166,12 +2306,12 @@ function RT.Zones(fresh)
 	-- To pick up: the same rules as the route's own pick ups. And those that open after them (the
 	-- player, 2026-11-28: Hillsbrad's "3 quests" left out the chains they start and the quests a level
 	-- or two up): a follow-up whose quests before it are counted, or one that opens at a level the
-	-- zone's XP gets you to (RT.Soon, below). Each quest's time: RT.QUEST_MINUTES and its kills.
+	-- zone's XP gets you to (RT.Soon, below). Each quest's time: RT.QuestMinutes() and its kills (RT.KillSeconds()).
 	local soon = {} -- by area: { { id, f } } that open later
 	local function Count(z, id, f, later)
 		local kxp, kills = RT.KillXP(Q, id, level, false)
 		z.xp = z.xp + RT.QuestXP(id, level, f.ql) + kxp
-		z.mins = z.mins + RT.QUEST_MINUTES + kills * RT.KILL_SECONDS / 60
+		z.mins = z.mins + RT.QuestMinutes() + kills * RT.KillSeconds() / 60
 		z.low, z.high = math.min(z.low or f.ql, f.ql), math.max(z.high or f.ql, f.ql)
 		z.ids[id] = true
 		if later then z.after = z.after + 1 else
@@ -2217,7 +2357,7 @@ function RT.Zones(fresh)
 				local kxp, kills = 0, 0
 				if not Complete(id) then kxp, kills = RT.KillXP(Q, id, level, true) end
 				z.xp = z.xp + RT.QuestXP(id, level, ql) + kxp
-				z.mins = z.mins + RT.QUEST_MINUTES + kills * RT.KILL_SECONDS / 60
+				z.mins = z.mins + RT.QuestMinutes() + kills * RT.KillSeconds() / 60
 				z.ids[id] = true
 			end
 		end
@@ -2276,7 +2416,7 @@ function RT.Zones(fresh)
 				else travel = nil end
 			end
 			z.minutes = travel and math.max(isHere and 0 or 1, math.floor(travel + 0.5)) or nil
-			z.rate = z.value / ((z.quests + z.inLog) * RT.QUEST_MINUTES + (travel or RT.SEA_MINUTES))
+			z.rate = z.value / ((z.quests + z.inLog) * RT.QuestMinutes() + (travel or RT.SEA_MINUTES))
 			-- XP an hour: its quests' XP over the same time (Where next is ranked by it; rate stays the
 			-- detour's measure).
 			z.xph = z.mins > 0 and z.xp / (z.mins + (travel or RT.SEA_MINUTES)) * 60 or nil
@@ -4347,9 +4487,12 @@ function RT.Part()
 	local earned, toLevel = RT.Pace()
 	local est = RT.RoutePace(route)
 	local going = RT.Traveling(route)
+	-- The character's own pace, once some of it is learned: a kill's seconds, a quest's minutes.
+	local kills, quests = RT.Learned()
 	return O("zone", route.zone, "dungeonQuests", #inRuns > 0 and inRuns or nil, "step", i, "of", total, "steps", #steps > 0 and steps or nil,
 		"xpPerHour", earned and earned > 0 and math.floor(earned) or nil, "minutesToLevel", toLevel and math.floor(toLevel + 0.5) or nil,
 		"routeXpPerHour", est and math.floor(est) or nil,
+		"killSeconds", kills > 0 and math.floor(RT.KillSeconds() + 0.5) or nil, "questMinutes", quests > 0 and math.floor(RT.QuestMinutes() + 0.5) or nil,
 		"later", #later > 0 and later or nil, "waiting", #waiting > 0 and waiting or nil, "skipped", skipped > 0 and skipped or nil,
 		"headingTo", going and going.zone or nil, "classQuest", route.classLine)
 end

@@ -242,6 +242,54 @@ test('XP an hour: what you earn, over the last half hour, through a /reload; the
   assert.ok(Object.values(saved)[0].gained >= 19200, JSON.stringify(saved));
 });
 
+test("the player's own pace: a kill's time from the log's ticks, long gaps and the first left out; kept per character", () => {
+  const vm = newVM({ before: ZONE + 'STUB.objectives[700][1].type = "monster"' }).login().advance(9);
+  vm.run('STUB.FireEvent("QUEST_LOG_UPDATE")');
+  assert.equal(vm.json('NS.Route.KillSeconds()'), 20, 'nothing known: the default');
+  // A tick every 30 seconds, five of them: four gaps known (the first has none before it).
+  for (let k = 1; k <= 5; k++) vm.advance(30).run(`STUB.objectives[700][1].numFulfilled = ${k}; STUB.FireEvent("QUEST_LOG_UPDATE")`);
+  // Then one after five minutes away: not a kill's time.
+  vm.advance(300).run('STUB.objectives[700][1].numFulfilled = 6; STUB.FireEvent("QUEST_LOG_UPDATE")');
+  assert.deepEqual(vm.json('{ NS.Route.Learned() }'), [4, 0]);
+  // (20 x 10 + 120) / 14
+  assert.ok(Math.abs(vm.json('NS.Route.KillSeconds()') - 320 / 14) < 0.01, vm.evaluate('NS.Route.KillSeconds()'));
+  const saved = vm.json('SpellmindDB.routeUI.learn');
+  assert.equal(Object.keys(saved).length, 1);
+  assert.equal(Object.values(saved)[0].kills, 4);
+});
+
+test("the player's own pace: a quest's time between turn-ins, less its kills, not counting time away or inside a dungeon", () => {
+  const vm = newVM({ before: ZONE }).login().advance(9);
+  const walk = (sec, inst) => { for (let t = 0; t < sec; t += 10) vm.advance(10).run(`STUB.player.x = STUB.player.x + 0.001`); };
+  vm.run('SpellmindDB.routeUI.learn = {}'); // the clock from here
+  assert.equal(vm.json('NS.Route.QuestMinutes()'), 7, 'nothing known: the default');
+  walk(600);
+  vm.run('NS.Route.LearnTurnIn(701)');
+  // Ten minutes against the default's three: (7 x 3 + 10) / 4.
+  assert.ok(Math.abs(vm.json('NS.Route.QuestMinutes()') - 31 / 4) < 0.05, vm.evaluate('NS.Route.QuestMinutes()'));
+  // Standing still a long while: only RT.LEARN_IDLE of it counts.
+  vm.advance(1200);
+  vm.run('NS.Route.LearnTurnIn(701)');
+  const p = vm.json('(function() for _, p in pairs(SpellmindDB.routeUI.learn) do return p end end)()');
+  assert.ok(Math.abs(p.questS - 600 - 90) < 5, JSON.stringify(p));
+  // In a dungeon: neither the time nor the turn-in.
+  vm.run('STUB.instance = { name = "The Deadmines", type = "party" }');
+  walk(600);
+  vm.run('NS.Route.LearnTurnIn(701); STUB.instance = nil');
+  assert.equal(vm.json('(function() for _, p in pairs(SpellmindDB.routeUI.learn) do return p.quests end end)()'), 2);
+  // Kills' time comes off the quest's.
+  vm.run('STUB.objectives[700][1].type = "monster"; STUB.FireEvent("QUEST_LOG_UPDATE")');
+  for (let k = 1; k <= 4; k++) { walk(30); vm.run(`STUB.objectives[700][1].numFulfilled = ${k}; STUB.FireEvent("QUEST_LOG_UPDATE")`); }
+  vm.run('NS.Route.LearnTurnIn(700)');
+  const q = vm.json('(function() for _, p in pairs(SpellmindDB.routeUI.learn) do return p end end)()');
+  assert.ok(Math.abs(q.questS - 690 - 30) < 5, JSON.stringify(q));
+  // Many quests: the last RT.LEARN_QUESTS weigh, the total shrinks to them.
+  for (let k = 0; k < 30; k++) { walk(120); vm.run('NS.Route.LearnTurnIn(701)'); }
+  const r = vm.json('(function() for _, p in pairs(SpellmindDB.routeUI.learn) do return p end end)()');
+  assert.equal(r.quests, 20);
+  assert.ok(vm.json('NS.Route.QuestMinutes()') < 3, vm.evaluate('NS.Route.QuestMinutes()'));
+});
+
 test('the order: 2-opt keeps a rule even where breaking it would be shorter', () => {
   const vm = session();
   // Two stops on a line: the turn-in nearer than the objective. Shorter would be turn-in first; the rule says no.
@@ -586,7 +634,7 @@ test('Where next: the zones by quests left for this character and the time to ge
   // Three steps left here: the tracker shows Where next, each line a pin at that zone's quest givers.
   vm.slash('route');
   assert.equal(vm.evaluate('SpellmindRoute.whereLabel:GetText()'), 'Where next');
-  assert.equal(vm.evaluate('SpellmindRoute.where[1].text:GetText()'), '|cffffd100Ironforge:|r 2 quests to pick up (level 15–16) · ~0.2 levels · |cff19ff19~7.1k XP/hr|r · about 10 min away');
+  assert.equal(vm.evaluate('SpellmindRoute.where[1].text:GetText()'), '|cffffd100Ironforge:|r 2 quests to pick up (level 15–16) · ~0.2 levels · |cff19ff19~5.9k XP/hr|r · about 10 min away');
   // A click on a zone: the arrow points the way there (steps still left here), marked; again: back.
   // (The steps here wait: the band says where you're going, and the first line is "Quest here instead".)
   vm.run('SpellmindRoute.where[2].scripts.OnClick(SpellmindRoute.where[2]); NS.Route.ArrowUpdate()');
@@ -608,7 +656,7 @@ test('Where next: done here, the band names the next zone and Go pins it', () =>
   vm.run('STUB.quests = {}; for id = 700, 704 do STUB.completed[id] = true end');
   vm.slash('route');
   assert.match(vm.evaluate('SpellmindRoute.now:GetText()'), /Done here at your level.*Next: .*Ironforge/);
-  assert.match(vm.evaluate('SpellmindRoute.nowSub:GetText()'), /2 quests to pick up \(level 15–16\) · ~0\.2 levels · \|cff19ff19~7\.1k XP\/hr\|r · about 10 min away/);
+  assert.match(vm.evaluate('SpellmindRoute.nowSub:GetText()'), /2 quests to pick up \(level 15–16\) · ~0\.2 levels · \|cff19ff19~5\.9k XP\/hr\|r · about 10 min away/);
   assert.equal(vm.evaluate('SpellmindRoute.whereLabel:GetText()'), 'Or');
   assert.match(vm.evaluate('SpellmindRoute.where[1].text:GetText()'), /Westfall/);
   vm.run('NS.Route.ArrowUpdate()');
@@ -699,7 +747,7 @@ test('travel by a flight path the character knows (the player, 2026-11-19): West
   assert.deepEqual([zones[1].minutesAway, zones[1].via], [5, 'fly Thelsamar to Sentinel Hill']);
   assert.equal(zones[2].via, undefined, 'Ironforge on foot');
   vm.slash('route');
-  assert.equal(vm.evaluate('SpellmindRoute.where[1].text:GetText()'), '|cffffd100Westfall:|r 3 quests to pick up (level 14–16) · ~0.2 levels · |cff19ff19~10.3k XP/hr|r · about 5 min away by flight');
+  assert.equal(vm.evaluate('SpellmindRoute.where[1].text:GetText()'), '|cffffd100Westfall:|r 3 quests to pick up (level 14–16) · ~0.2 levels · |cff19ff19~7.9k XP/hr|r · about 5 min away by flight');
 });
 
 test('the flight map\'s spots are trusted only when the one you stand at comes out where you stand', () => {

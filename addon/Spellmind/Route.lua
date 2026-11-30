@@ -1092,6 +1092,8 @@ function RT.Build()
 	if RT.Mode() == "class" then return RT.BuildClass(select(2, RT.Mode())) end
 	local here = RT.Here()
 	local prev = R.route
+	-- Fastest leveling's second pass (below): planned as the first was, without what it leaves out.
+	if R.routeFastPass then prev = R.routeFastPass.prev end
 	local replan = R.routeReplan
 	R.routeReplan = nil
 	local route = { stops = {}, elsewhere = {}, later = {}, built = GetTime() }
@@ -1127,7 +1129,9 @@ function RT.Build()
 	end
 	-- The quests turned in on this route (a follow-up of one can be planned: picked up after it).
 	local turnsHere = {}
+	local fast = RT.FastOn() and RT.FastState(here.area, replan and not R.routeFastPass) or nil
 	local function Place(kind, id, title, spot, to, extra)
+		if fast and id and fast.drop[id] then return end
 		local g = Goal(kind, id, title, to, extra)
 		g.sx, g.sy = spot.x, spot.y -- its own spot, kept when its stop is joined to a nearby one
 		raw[#raw + 1] = { x = spot.x, y = spot.y, map = spot.map, zoneName = spot.zoneName, goals = { g } }
@@ -1470,14 +1474,14 @@ function RT.Build()
 		local fresh = RT.Order(stops, start, here, rules)
 		local saves = RT.Length(keptOrder, start, here) - RT.Length(fresh, start, here)
 		route.shorter = saves >= RT.SHORTER_YARDS and math.floor(saves / 100 + 0.5) * 100 or nil
-		route.xp, route.low, route.ups, route.kxp = RT.Worth(route.stops, start, here, level)
+		route.xp, route.low, route.ups, route.kxp, route.worth = RT.Worth(route.stops, start, here, level)
 		RT.PlaceObjectives(route.stops, start, here)
 	else
 	route.stops = RT.Order(stops, start, here, rules)
 	-- XP for the walk (the player, 2026-11-19): a quest far below the route's XP a minute that costs a
 	-- real detour is marked "worth skipping?", and its stops come later (the order again, those stops'
 	-- way dearer), so the ones worth more come first. Nothing is dropped: Skip is the player's.
-	route.xp, route.low, route.ups, route.kxp = RT.Worth(route.stops, start, here, level)
+	route.xp, route.low, route.ups, route.kxp, route.worth = RT.Worth(route.stops, start, here, level)
 	if next(route.low) then
 		local function Cost(a, b, h)
 			local d = RT.Yards(a, b, h)
@@ -1498,6 +1502,19 @@ function RT.Build()
 	end
 	end
 	route.rules = rules
+	-- Fastest leveling: what's new and slow is left out, and the route made again without it.
+	if fast and not R.routeFastPass then
+		local drop = RT.FastDrops(route, route.worth, fast)
+		if next(drop) then
+			for q, t in pairs(drop) do fast.drop[q] = t end
+			R.routeFastPass = { prev = prev }
+			R.routeReplan = replan
+			local ok, again = pcall(RT.Build)
+			R.routeFastPass = nil
+			if ok then return again end
+			R.route = route
+		end
+	end
 	R.routeCurKey = nil
 	for _, s in ipairs(route.stops) do if not RT.Skipped(s) then R.routeCurKey = s.key; break end end
 	-- What the order was made from, for /sm route why.
@@ -2035,8 +2052,11 @@ function RT.Worth(stops, start, here, level)
 		end
 	end
 	local totalXP, totalMin = 0, 0
+	-- A quest's own time: RT.QuestMinutes(), or only its hand in once it's complete.
+	local base = {}
+	for q in pairs(xp) do base[q] = (Have(q) and Complete(q)) and RT.QUEST_TALK or RT.QuestMinutes() end
 	for q, x in pairs(xp) do
-		mins[q] = (own[q] or 0) * RT.PATH_FACTOR / speed / 60 + RT.QuestMinutes() + (kills[q] or 0) * RT.KillSeconds() / 60
+		mins[q] = (own[q] or 0) * RT.PATH_FACTOR / speed / 60 + base[q] + (kills[q] or 0) * RT.KillSeconds() / 60
 		-- Its kills' XP too (the player, 2026-11-28: XP an hour, stage 1).
 		totalXP, totalMin = totalXP + x + (kxp[q] or 0), totalMin + mins[q]
 	end
@@ -2050,11 +2070,77 @@ function RT.Worth(stops, start, here, level)
 		if up then ups[q] = up end
 	end
 	local low = {}
+	-- Each quest's XP a minute and its walking, against the route's (Fastest leveling, below).
+	local info = { rate = {}, walk = {}, avg = avg, class = class }
 	for q, x in pairs(xp) do
-		local walk = mins[q] - RT.QuestMinutes() - (kills[q] or 0) * RT.KillSeconds() / 60
-		if avg > 0 and (x + (kxp[q] or 0)) / mins[q] < avg * RT.LOW_SHARE and walk >= RT.LOW_MINUTES and not class[q] and not ups[q] then low[q] = true end
+		local walk = mins[q] - base[q] - (kills[q] or 0) * RT.KillSeconds() / 60
+		info.rate[q], info.walk[q] = mins[q] > 0 and (x + (kxp[q] or 0)) / mins[q] or 0, walk
+		if avg > 0 and info.rate[q] < avg * RT.LOW_SHARE and walk >= RT.LOW_MINUTES and not class[q] and not ups[q] then low[q] = true end
 	end
-	return xp, low, ups, kxp
+	return xp, low, ups, kxp, info
+end
+
+-- Fastest leveling (the player, 2026-11-29, XP an hour stage 2: "Route for: All quests · Fastest
+-- leveling"): the route leaves out the quests that give little XP for their time, under RT.FAST_SHARE
+-- of the route's XP a minute with RT.FAST_MINUTES of walking of their own or more. Never a class quest,
+-- one whose reward is an upgrade, or one that opens another on the route. Decided once a zone (each
+-- quest when first seen: what's left out stays out, and isn't weighed again as the rest's pace rises),
+-- made again on Rebuild; Back brings them back. A switch on the Route tab (SpellmindDB.routeFast).
+RT.FAST_SHARE, RT.FAST_MINUTES = 0.6, 1
+RT.FAST_NUDGE = 1.25 -- a zone this much faster than here: said at the top of Where next
+function RT.FastOn() return (ns.db and ns.db.routeFast) and true or false end
+function RT.SetFast(on)
+	if not ns.db then return end
+	ns.db.routeFast = on and true or nil
+	R.routeFast = nil
+	R.routeReplan = true
+	if RT.Dirty then RT.Dirty() end
+end
+-- The zone's decisions: { area, seen = { [q] = true }, drop = { [q] = title }, kept = { [q] = true } }.
+function RT.FastState(area, fresh)
+	local F = R.routeFast
+	if not F or F.area ~= area then F = { area = area, seen = {}, drop = {}, kept = {} }; R.routeFast = F end
+	if fresh then F.seen, F.drop = {}, {} end
+	return F
+end
+-- What the route leaves out now: { [q] = title }, and how many.
+function RT.FastLeftOut()
+	local F = R.routeFast
+	if not RT.FastOn() or not F or not R.route or F.area ~= R.route.area or R.route.prep or R.route.classLine then return {}, 0 end
+	local n = 0
+	for _ in pairs(F.drop) do n = n + 1 end
+	return F.drop, n
+end
+-- Back: every quest left out comes back, and stays (this zone).
+function RT.FastBack()
+	local F = R.routeFast
+	if not F or not next(F.drop) then return false end
+	for q in pairs(F.drop) do F.kept[q] = true end
+	F.drop = {}
+	if RT.Dirty then RT.Dirty() end
+	return true
+end
+-- The quests to leave out of a route just built, among those not weighed yet: { [q] = title }.
+function RT.FastDrops(route, info, F)
+	local out = {}
+	if not info or not info.avg or info.avg <= 0 then return out end
+	local opens = {}
+	for _, r in ipairs(route.rules or {}) do
+		local qa = tostring(r[1]):match("^turnin:(%d+)$")
+		if qa and tostring(r[2]):match("^pickup:") then opens[tonumber(qa)] = true end
+	end
+	local titles = {}
+	for _, st in ipairs(route.stops) do for _, g in ipairs(st.goals) do titles[g.q] = titles[g.q] or g.title end end
+	for q, rate in pairs(info.rate) do
+		if not F.seen[q] and not F.kept[q] then
+			F.seen[q] = true
+			if rate < info.avg * RT.FAST_SHARE and (info.walk[q] or 0) >= RT.FAST_MINUTES and not info.class[q]
+				and not (route.ups and route.ups[q]) and not opens[q] and q > 0 then
+				out[q] = titles[q] or ("quest " .. q)
+			end
+		end
+	end
+	return out
 end
 -- "1,300": a whole number with thousands marked.
 function RT.Thousands(n)
@@ -2574,6 +2660,18 @@ end
 
 -- The other zones for the tracker: the best few, always (the player, 2026-11-19: in Loch Modan with
 -- steps left, Wetlands couldn't be chosen; it showed only once few were left), the chosen one among them.
+-- Fastest leveling: the best zone, when it's RT.FAST_NUDGE times faster than questing here (both as
+-- Where next weighs them): { faster, to = zone, here, there }, or nil.
+function RT.Faster(route)
+	if not RT.FastOn() or not route or route.prep or route.classLine then return nil end
+	local mine, best
+	for _, z in ipairs(route.where or {}) do
+		if z.here then mine = z elseif not best and z.xph then best = z end
+	end
+	local here = (mine and mine.xph) or RT.RoutePace(route)
+	if not best or not here or here <= 0 or best.xph < here * RT.FAST_NUDGE then return nil end
+	return { faster = true, to = best, here = here, there = best.xph }
+end
 function RT.WhereLines(route)
 	local out = {}
 	local aimed
@@ -2629,7 +2727,9 @@ function RT.LeftText()
 		end
 	end
 	if left == 0 then return "" end
+	local _, out = RT.FastLeftOut()
 	return left .. (left == 1 and " step left" or " steps left") .. (skipped > 0 and (" · " .. skipped .. " skipped") or "")
+		.. (out > 0 and (" · " .. out .. (out == 1 and " quest" or " quests") .. " left out") or "")
 end
 
 -- How many of the route's stops are done (or skipped).
@@ -2900,7 +3000,11 @@ function RT.SetSkip(key, on)
 end
 function RT.Back()
 	local list = R.routeSkipped
-	if not list or #list == 0 then return end
+	if not list or #list == 0 then
+		-- Nothing skipped by hand: the quests Fastest leveling left out come back.
+		if RT.FastBack() then RT.Refresh() end
+		return
+	end
 	local s = table.remove(list)
 	R.routeSkip[s.key] = nil
 	Uncascade(s.took)
@@ -3327,6 +3431,8 @@ local function Build()
 				RT.SetMode("class", z.classLine.id, z.classLine.name)
 			elseif z and z.dungeon then
 				RT.SetMode("dungeon", z.dungeon.name)
+			elseif z and z.faster then
+				RT.Aim(z.to)
 			elseif z then
 				RT.Aim(z)
 			end
@@ -3655,8 +3761,11 @@ function RT.Draw()
 		local named = not cur and (RT.NextZone(route) or wl[1]) or nil
 		local ready = RT.ClassReady(route)
 		if ready then shownWhere[#shownWhere + 1] = { classLine = ready } end
+		-- Fastest leveling: a zone much faster than here, said first (going is the player's: a click).
+		local faster = cur and RT.Faster(route)
+		if faster then shownWhere[#shownWhere + 1] = faster end
 		for _, d in ipairs(route.dungeons or {}) do if #shownWhere < RT.WHERE_SHOWN then shownWhere[#shownWhere + 1] = { dungeon = d } end end
-		for _, z in ipairs(wl) do if z ~= named and #shownWhere < RT.WHERE_SHOWN then shownWhere[#shownWhere + 1] = z end end
+		for _, z in ipairs(wl) do if z ~= named and (not faster or z ~= faster.to) and #shownWhere < RT.WHERE_SHOWN then shownWhere[#shownWhere + 1] = z end end
 	end
 	local whereH, awayH = 0, 0
 	for k, b in ipairs(f.where) do
@@ -3668,6 +3777,8 @@ function RT.Draw()
 			b.text:SetText("|cffff9933Class quest:|r |cffffd100" .. ns.Escape(l.name) .. "|r · " .. ns.Escape(l.current.from or l.current.name))
 		elseif z and z.dungeon then
 			b.text:SetText(RT.DungeonText(z.dungeon))
+		elseif z and z.faster then
+			b.text:SetText("|cff19ff19Faster in|r |cffffd100" .. ns.Escape(z.to.zone) .. ":|r " .. RT.PerHour(z.there) .. " |cff888888(" .. RT.PerHour(z.here):gsub(" XP/hr", "") .. " here)|r · " .. RT.WhereText(z.to))
 		elseif z and z.instead then
 			local ph, th = RT.PerHour(z.here), RT.PerHour(z.there)
 			b.text:SetText("|cff19ff19Quest here instead:|r |cffffd100" .. ns.Escape(z.zone or "here") .. "|r, " .. z.left .. (z.left == 1 and " step" or " steps")
@@ -3761,7 +3872,7 @@ function RT.Draw()
 	-- or the player's own size.
 	if not f.sizing then f:SetHeight(ui.h and math.max(RT.MIN_H, math.min(RT.MAX_H, ui.h)) or math.max(RT.MIN_H, -y + 44)) end
 	if f.bar and f.bar.Update then f.bar.Update() end
-	if R.routeSkipped and #R.routeSkipped > 0 then f.back:Enable() else f.back:Disable() end
+	if (R.routeSkipped and #R.routeSkipped > 0) or select(2, RT.FastLeftOut()) > 0 then f.back:Enable() else f.back:Disable() end
 	if cur and not going then f.skip:Enable() else f.skip:Disable() end
 	-- Rebuild, with what a fresh plan from here saves when it's worth it.
 	local shorter = route.kept and route.shorter
@@ -4489,7 +4600,13 @@ function RT.Part()
 	local going = RT.Traveling(route)
 	-- The character's own pace, once some of it is learned: a kill's seconds, a quest's minutes.
 	local kills, quests = RT.Learned()
-	return O("zone", route.zone, "dungeonQuests", #inRuns > 0 and inRuns or nil, "step", i, "of", total, "steps", #steps > 0 and steps or nil,
+	-- Fastest leveling: the mode, and the quests it leaves out.
+	local outList = {}
+	for _, t in pairs((RT.FastLeftOut())) do if #outList < 6 then outList[#outList + 1] = t end end
+	table.sort(outList)
+	local faster = RT.Faster(route)
+	return O("zone", route.zone, "mode", RT.FastOn() and "fastest leveling" or "all quests", "leftOut", #outList > 0 and outList or nil,
+		"fasterIn", faster and faster.to.zone or nil, "dungeonQuests", #inRuns > 0 and inRuns or nil, "step", i, "of", total, "steps", #steps > 0 and steps or nil,
 		"xpPerHour", earned and earned > 0 and math.floor(earned) or nil, "minutesToLevel", toLevel and math.floor(toLevel + 0.5) or nil,
 		"routeXpPerHour", est and math.floor(est) or nil,
 		"killSeconds", kills > 0 and math.floor(RT.KillSeconds() + 0.5) or nil, "questMinutes", quests > 0 and math.floor(RT.QuestMinutes() + 0.5) or nil,

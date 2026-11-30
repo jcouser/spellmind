@@ -1900,6 +1900,79 @@ test('XP for the walk (the player, 2026-11-19): a far quest with little XP is "w
   assert.ok(d.some(x => /Kobold Candles|Mountaineer Kadrell/.test(x.text || '') && /XP/.test(x.right || '')), 'a turn-in step\'s XP');
 });
 
+const HERMIT = `
+    STUB.questRewards = { [700] = { xp = 3000 }, [701] = { xp = 2500 } }
+    local Q, N = STUB.qdb.quests, STUB.qdb.npcs
+    N[809] = { name = "Lonely Hermit", zone = 38, spawns = { [38] = { { 98, 2 } } }, friendly = "A" }
+    Q[709] = { name = "Hermit's Errand", zone = 38, level = 10, npc = 809, ender = 809 }`;
+const routeKeys = vm => vm.json('(function() local o = {} for _, s in ipairs(NS.R.route.stops) do o[#o + 1] = s.key end return o end)()').join(' ');
+
+test('Fastest leveling (the player, 2026-11-29): the slow quest is left out, said on the window and to the AI; Back brings it back; off, it\'s there again', () => {
+  const vm = newVM({ before: ZONE + HERMIT }).login().advance(9);
+  vm.slash('route');
+  vm.run('NS.Route.Build()');
+  assert.ok(routeKeys(vm).includes(':709'), 'all quests: the errand is on the route');
+  vm.run('NS.Route.SetFast(true); NS.Route.Build()');
+  assert.ok(!routeKeys(vm).includes(':709'), `left out: ${routeKeys(vm)}`);
+  assert.ok(routeKeys(vm).includes(':700'), 'the rest stays');
+  assert.deepEqual(vm.json('{ select(2, NS.Route.FastLeftOut()) }'), [1]);
+  assert.match(vm.evaluate('NS.Route.LeftText()'), / · 1 quest left out$/);
+  const part = JSON.parse(vm.evaluate('NS.State.JSON.encode(NS.Advisor.Part())'));
+  assert.equal(part.route.mode, 'fastest leveling');
+  assert.deepEqual(part.route.leftOut, ["Hermit's Errand"]);
+  // Built again (a quest log update): still out, nothing else goes as the rest's pace rises.
+  vm.run('NS.Route.Build()');
+  assert.ok(!routeKeys(vm).includes(':709'));
+  // Back: it's back, and stays.
+  vm.run('NS.Route.Back(); NS.Route.Build()');
+  assert.ok(routeKeys(vm).includes(':709'), 'Back brings it back');
+  vm.run('NS.Route.Build()');
+  assert.ok(routeKeys(vm).includes(':709'), 'and it stays');
+  // Off: all quests.
+  vm.run('NS.Route.SetFast(false); NS.Route.Build()');
+  assert.ok(routeKeys(vm).includes(':709'));
+  assert.equal(JSON.parse(vm.evaluate('NS.State.JSON.encode(NS.Advisor.Part())')).route.mode, 'all quests');
+});
+
+test('Fastest leveling: never a class quest or one that opens another on the route; a switch on the Route tab', () => {
+  const vm = newVM({ before: ZONE + HERMIT + `
+    STUB.qdb.quests[709].classes = 8` }).login().advance(9);
+  vm.run('NS.Route.SetFast(true); NS.Route.Build()');
+  assert.ok(routeKeys(vm).includes(':709'), 'a class quest stays');
+  // One that opens a follow-up on the route stays, for the follow-up.
+  const vm2 = newVM({ before: ZONE + HERMIT + `
+    STUB.qdb.quests[719] = { name = "The Hermit's Thanks", zone = 38, level = 16, npc = 809, ender = 809, single = { 709 } }` }).login().advance(9);
+  vm2.run('NS.Route.SetFast(true); NS.Route.Build()');
+  const k2 = routeKeys(vm2);
+  assert.ok(k2.includes(':709') && k2.includes(':719'), k2);
+  vm.run('NS.Panel.Show("route")');
+  const v = vm.json('SpellmindPanel.drawn'); const d = Array.isArray(v) ? v : Object.values(v || {});
+  assert.ok(d.some(x => /Fastest leveling/.test(x.text || x.left || '')), 'the switch');
+});
+
+test('Fastest leveling: a zone much faster than here is said first in Where next, a click to go there', () => {
+  const vm = newVM({ before: ZONE + MORE }).login().advance(9);
+  vm.run('NS.Route.SetFast(true); NS.Route.Build()');
+  vm.slash('route');
+  // Here at a third of the best zone's pace.
+  vm.run(`local best
+    for _, z in ipairs(NS.R.route.where) do if not z.here and z.xph and not best then best = z end end
+    local mine
+    for _, z in ipairs(NS.R.route.where) do if z.here then mine = z end end
+    if not mine then mine = { here = true, zone = "Loch Modan" }; table.insert(NS.R.route.where, mine) end
+    mine.xph = best.xph / 3
+    NS.Route.Draw()`);
+  const f = vm.json('NS.Route.Faster(NS.R.route)');
+  assert.ok(f && f.faster, 'faster somewhere');
+  const line = vm.evaluate('SpellmindRoute.where[1].text:GetText()').replace(/\|c[0-9a-f]{8}|\|r/g, '');
+  assert.match(line, new RegExp(`^Faster in ${f.to.zone}: ~[\\d.]+k? XP/hr \\(~[\\d.]+k? here\\) · `), line);
+  vm.run('SpellmindRoute.where[1]:GetScript("OnClick")(SpellmindRoute.where[1])');
+  assert.equal(vm.evaluate('tostring(NS.R.routeAim)'), String(f.to.area), 'the click goes there');
+  // All quests: no nudge.
+  vm.run('NS.Route.SetFast(false)');
+  assert.equal(vm.evaluate('tostring(NS.Route.Faster(NS.R.route))'), 'nil');
+});
+
 test('skip chips (the player, 2026-11-19): the review\'s "Skip: <quest>" lines become buttons that skip that quest\'s steps', () => {
   const vm = session();
   vm.slash('route');

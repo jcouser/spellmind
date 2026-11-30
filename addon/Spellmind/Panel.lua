@@ -586,6 +586,9 @@ function Tabs.route()
 	Switch("Lines on the world map", "From you to the current step, and on through the next ones, along the trails you've walked.", RT.LinesOn(), RT.SetLines, true, not on or not RT.MapOn())
 	-- Trails learned from walking: on this PC only.
 	local trailN = RT.TrailCount and RT.TrailCount() or 0
+	-- Fastest leveling (the player, 2026-11-29): the route without the quests that give little XP for their time.
+	Switch("Fastest leveling", "Leaves out quests that give little XP for the time they take, and says when another zone levels you faster. Class quests and upgrades always stay. Back on the route window brings back what it left out.",
+		RT.FastOn(), RT.SetFast, true, not on)
 	Switch("Re-plan when it saves a lot", "When you finish a step, the steps after your next one are re-planned if that saves 1,500 yards or more. Off: only when you click Rebuild.",
 		RT.AutoReplanOn(), RT.SetAutoReplan, true, not on)
 	local yards = trailN * ((ns.Ground and ns.Ground.CELL) or 8)

@@ -1983,6 +1983,7 @@ RT.LEARN_KILLS, RT.LEARN_QUESTS = 60, 20
 RT.LEARN_PRIOR_KILLS, RT.LEARN_PRIOR_QUESTS = 10, 3
 RT.LEARN_KILL_MAX = 120
 RT.LEARN_QUEST_MAX = 40 -- minutes
+RT.LEARN_BATCH = 20 -- seconds: turn-ins this close together share their time
 RT.LEARN_IDLE = 90
 RT.LEARN_KILL_RANGE, RT.LEARN_QUEST_RANGE = { 6, 90 }, { 1.5, 20 } -- seconds a kill, minutes a quest
 local function LearnStore()
@@ -1994,8 +1995,24 @@ local function LearnStore()
 	local p = type(all[key]) == "table" and all[key] or {}
 	all[key] = p
 	for _, k in ipairs({ "killS", "kills", "questS", "quests", "since", "sinceKill" }) do p[k] = tonumber(p[k]) or 0 end
+	-- The recent ones, each its own (seconds): kg a kill's, qt a quest's.
+	p.kg = type(p.kg) == "table" and p.kg or {}
+	p.qt = type(p.qt) == "table" and p.qt or {}
 	return p
 end
+-- The middle one of a list (the player, 2026-11-30: hunting one rare lion slowly made every kill
+-- count as slow; the median lets a few slow ones be).
+local function Median(list)
+	local t = {}
+	for _, v in ipairs(list) do t[#t + 1] = tonumber(v) or 0 end
+	table.sort(t)
+	local n = #t
+	if n == 0 then return nil end
+	if n % 2 == 1 then return t[(n + 1) / 2] end
+	return (t[n / 2] + t[n / 2 + 1]) / 2
+end
+-- With this many of its own, the median; fewer, the mean blended with the default (below).
+RT.LEARN_MEDIAN_KILLS, RT.LEARN_MEDIAN_QUESTS = 10, 5
 -- The learned pace blended with the default: (default × prior + total) / (prior + count), within range.
 local function Blend(total, n, default, prior, range)
 	local v = (default * prior + (total or 0)) / (prior + (n or 0))
@@ -2004,13 +2021,21 @@ end
 function RT.KillSeconds()
 	local p = LearnStore()
 	if not p then return RT.KILL_SECONDS end
+	if #p.kg >= RT.LEARN_MEDIAN_KILLS then
+		return math.max(RT.LEARN_KILL_RANGE[1], math.min(RT.LEARN_KILL_RANGE[2], Median(p.kg)))
+	end
 	return Blend(p.killS, p.kills, RT.KILL_SECONDS, RT.LEARN_PRIOR_KILLS, RT.LEARN_KILL_RANGE)
 end
 function RT.QuestMinutes()
 	local p = LearnStore()
 	if not p then return RT.QUEST_MINUTES end
+	if #p.qt >= RT.LEARN_MEDIAN_QUESTS then
+		return math.max(RT.LEARN_QUEST_RANGE[1], math.min(RT.LEARN_QUEST_RANGE[2], Median(p.qt) / 60))
+	end
 	return Blend(p.questS and p.questS / 60, p.quests, RT.QUEST_MINUTES, RT.LEARN_PRIOR_QUESTS, RT.LEARN_QUEST_RANGE)
 end
+-- Keep the last n of a list.
+local function Last(list, n) while #list > n do table.remove(list, 1) end end
 -- How much is known: kills, quests (whole numbers).
 function RT.Learned()
 	local p = LearnStore()
@@ -2080,6 +2105,8 @@ function RT.LearnObjectives()
 	p.killS, p.kills = p.killS + gap, p.kills + ticks
 	p.sinceKill = p.sinceKill + gap
 	Span(p, "killS", "kills", RT.LEARN_KILLS)
+	for _ = 1, math.max(1, math.floor(ticks + 0.5)) do p.kg[#p.kg + 1] = math.floor(gap / ticks * 10 + 0.5) / 10 end
+	Last(p.kg, RT.LEARN_KILLS)
 end
 
 -- A turn-in: the questing time since the last one, less its kills', is its time.
@@ -2096,6 +2123,21 @@ function RT.LearnTurnIn(id)
 	-- Turn-ins together: the time was the first's; the others add a quest each.
 	p.questS, p.quests = p.questS + own, p.quests + 1
 	Span(p, "questS", "quests", RT.LEARN_QUESTS)
+	-- Each its own share of the time: turn-ins RT.LEARN_BATCH apart or less share it.
+	local now = GetTime()
+	local b = R.learnBatch
+	if b and now - b.at <= RT.LEARN_BATCH and b.from >= 1 and b.from <= #p.qt then
+		b.total, b.at = b.total + own, now
+		p.qt[#p.qt + 1] = 0
+		local n = #p.qt - b.from + 1
+		for i = b.from, #p.qt do p.qt[i] = math.floor(b.total / n + 0.5) end
+	else
+		p.qt[#p.qt + 1] = math.floor(own + 0.5)
+		R.learnBatch = { from = #p.qt, total = own, at = now }
+	end
+	local before = #p.qt
+	Last(p.qt, RT.LEARN_QUESTS)
+	if R.learnBatch then R.learnBatch.from = R.learnBatch.from - (before - #p.qt) end
 end
 ns.On("QUEST_TURNED_IN", function(id) pcall(RT.LearnTurnIn, id) end)
 for _, ev in ipairs({ "QUEST_LOG_UPDATE", "QUEST_WATCH_UPDATE" }) do ns.On(ev, function() pcall(RT.LearnObjectives) end) end

@@ -631,6 +631,25 @@ test('done here, a zone next door with quests of your log comes first: the band,
   assert.equal(legs[0], 'Ironforge', JSON.stringify(legs));
 });
 
+test('the player\'s own pace: the median of the recent ones, so a slow hunt doesn\'t make every kill slow (the player, 2026-11-30: "hunting a specific lion"); turn-ins together share their time', () => {
+  const vm = newVM({ before: ZONE }).login().advance(9);
+  vm.run(`SpellmindDB.routeUI.learn = {}
+    local p = (function() NS.Route.KillSeconds(); for _, p in pairs(SpellmindDB.routeUI.learn) do return p end end)()
+    for i = 1, 30 do p.kg[#p.kg + 1] = 20 end
+    for i = 1, 10 do p.kg[#p.kg + 1] = 100 end`);
+  assert.equal(vm.json('NS.Route.KillSeconds()'), 20, 'the slow ten aside');
+  // Three turned in together after 12 minutes: 4 minutes each, not 12, 0 and 0.
+  vm.run('NS.Route.LearnTurnIn(701)');
+  vm.advance(30).run('(function() for _, p in pairs(SpellmindDB.routeUI.learn) do p.since = 720 end end)()');
+  vm.run('NS.Route.LearnTurnIn(701)');
+  vm.advance(3).run('NS.Route.LearnTurnIn(702)');
+  vm.advance(3).run('NS.Route.LearnTurnIn(703)');
+  const qt = vm.json('(function() for _, p in pairs(SpellmindDB.routeUI.learn) do return p.qt end end)()');
+  // (The six seconds between them count too.)
+  const last = qt.slice(-3);
+  assert.ok(last.every(x => x === last[0] && Math.abs(x - 240) <= 3), JSON.stringify(qt));
+});
+
 test('the player\'s own pace: over RT.LEARN_QUEST_MAX between turn-ins isn\'t one quest (the player, 2026-11-30: 108 minutes since the last)', () => {
   const vm = newVM({ before: ZONE }).login().advance(9);
   vm.run('SpellmindDB.routeUI.learn = {}');

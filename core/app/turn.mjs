@@ -16,6 +16,7 @@ import { SEARCH_TOOL, resultsText } from '../ai/search/web.mjs';
 
 export const SEARCH_ROUNDS = 3; // rounds of searches a request may ask for before it must answer
 export const SEARCHES_PER_ROUND = 2;
+export const ANSWER_NOW = 'Those are your web searches\' results. Answer the question above now, from them and the game data; no more searching.';
 
 export function createTurn({ m, model, label = model, provider, pack, log = () => {}, effort, search, webSearch = null, retryMaxMs = 20000 }) {
   // The app's own search, for an AI with none (issue #1: local models). A server that refuses tools
@@ -45,11 +46,15 @@ export function createTurn({ m, model, label = model, provider, pack, log = () =
   const once = async ({ system, messages, signal, effort: e, search: s, cacheKey }) => {
     const tools = appSearch && s && !toolsRefused ? [SEARCH_TOOL] : null;
     let msgs = messages, searched = false;
+    const found = []; // every search's results, for the last round
     for (let round = 0; ; round++) {
       const last = round >= SEARCH_ROUNDS;
       let out = '', finish = null, calls = null;
-      const req = { model, effort: e, system, messages: msgs, webSearch: !!s && !appSearch, maxTokens: maxTokensFor(e), cacheKey };
-      if (tools) { req.tools = tools; if (last) req.toolChoice = 'none'; }
+      // The last round: no tool, and what the searches found as plain words, to answer from (Gemini 3
+      // left tool_choice "none" unanswered, 2026-12-01; every server takes this).
+      const lastMsgs = [...messages, { role: 'user', content: `${found.join('\n\n')}\n\n${ANSWER_NOW}` }];
+      const req = { model, effort: e, system, messages: tools && last ? lastMsgs : msgs, webSearch: !!s && !appSearch, maxTokens: maxTokensFor(e), cacheKey };
+      if (tools && !last) req.tools = tools;
       for await (const ev of provider.stream(req, { signal })) {
         if (ev.type === 'text') out += ev.delta;
         else if (ev.type === 'done') finish = ev.finish || null;
@@ -83,7 +88,9 @@ export function createTurn({ m, model, label = model, provider, pack, log = () =
         log('web-search', { engine: appSearch.engine, round });
         const r = await appSearch.search(q);
         log('web-search-done', { engine: appSearch.engine, results: r?.results?.length ?? 0, error: r?.error });
-        results.push({ role: 'tool', toolCallId: c.id, content: resultsText(q, r) });
+        const text = resultsText(q, r);
+        found.push(text);
+        results.push({ role: 'tool', toolCallId: c.id, content: text });
         if (signal?.aborted) return { aborted: true };
       }
       msgs = [...msgs, { role: 'assistant', content: out, toolCalls: calls }, ...results];

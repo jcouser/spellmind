@@ -45,6 +45,15 @@ test('Wowhead: its search\'s suggestions, the first ones\' tooltips in plain wor
   assert.match(fetch.asked[0].url, /q=Hillman's%20Cloak$/, 'spaces closed up');
 });
 
+test('Wowhead: the words a model adds to a web search go (Gemini\'s "Hillman\'s Cloak wow classic" found nothing), then shorter', async () => {
+  const { wowheadQueries } = await import('../../core/ai/search/web.mjs');
+  assert.deepEqual(wowheadQueries("Hillman's Cloak wow classic"), ["Hillman's Cloak"]);
+  assert.deepEqual(wowheadQueries('Where to get Bolt of Woolen Cloth?'), ['Bolt of Woolen Cloth', 'Bolt of Woolen', 'Bolt of']);
+  const fetch = fakeFetch({ 'q=Bolt%20of%20Woolen%20Cloth': { results: [] }, 'q=Bolt%20of%20Woolen': { results: [{ type: 3, id: 2997, name: 'Bolt of Woolen Cloth', typeName: 'Item' }] }, tooltip: { tooltip: '' } });
+  const out = await createWebSearch({ engine: 'wowhead', fetch }).search('Bolt of Woolen Cloth vendor');
+  assert.equal(out.results[0].title, 'Bolt of Woolen Cloth (Item)');
+});
+
 test('Brave: the key in its header, its results; no key or a refused one said so', async () => {
   const fetch = fakeFetch({ 'api.search.brave.com': { web: { results: [{ title: '<strong>Hillman</strong>\'s Cloak', url: 'https://example.com/a', description: 'Crafted by <b>leatherworkers</b>.' }] } } });
   const ws = createWebSearch({ engine: 'brave', fetch, key: async () => 'BSAkey_0123456789abcdef' });
@@ -97,6 +106,19 @@ test('Chat Completions: the tool offered, the model\'s calls and their results s
   assert.equal(plainReq.body.tools, undefined, 'no tools unless asked');
 });
 
+test('Chat Completions: Gemini 3\'s thought signature on a call (no index on it) comes back with it', async () => {
+  const events = await parse(sse([
+    { choices: [{ delta: { role: 'assistant', tool_calls: [{ extra_content: { google: { thought_signature: 'SIG' } }, function: { arguments: '{"query":"x"}', name: 'web_search' }, id: 'call_9', type: 'function' }] }, index: 0 }] },
+    { choices: [{ delta: { role: 'assistant' }, finish_reason: 'stop', index: 0 }] },
+    '[DONE]',
+  ]));
+  const calls = events.find(e => e.type === 'tool_calls').calls;
+  assert.deepEqual(calls, [{ id: 'call_9', name: 'web_search', args: { query: 'x' }, extra: { google: { thought_signature: 'SIG' } } }]);
+  const m = getManifest('custom');
+  const t = chatRequest({ ...m, baseUrl: 'http://localhost:11434/v1', limits: { maxOutputTokens: 1200 } }, { model: 'x', messages: [{ role: 'user', content: 'Q' }, { role: 'assistant', content: '', toolCalls: calls }, { role: 'tool', toolCallId: 'call_9', content: 'R' }] });
+  assert.deepEqual(t.body.messages[1].tool_calls[0].extra_content, { google: { thought_signature: 'SIG' } });
+});
+
 test('Chat Completions: a tool call streamed in pieces is put together; its arguments parsed', async () => {
   const events = await parse(sse([
     { choices: [{ delta: { tool_calls: [{ index: 0, id: 'call_1', type: 'function', function: { name: 'web_search', arguments: '' } }] } }] },
@@ -138,14 +160,20 @@ test('a turn with the app\'s search: the model searches, reads the results, answ
   assert.ok(!JSON.stringify(r.lines).includes('Hillman'), 'the search words aren\'t logged');
 });
 
-test('a turn with the app\'s search: SEARCH_ROUNDS rounds at most, then the model must answer (tool_choice none)', async () => {
+test('a turn with the app\'s search: SEARCH_ROUNDS rounds at most, then the model must answer from what they found', async () => {
   const scripts = [];
   for (let i = 0; i < SEARCH_ROUNDS; i++) scripts.push(asks(`q${i}`, `c${i}`));
   scripts.push(says('Done.'));
   const r = rig(scripts);
   assert.equal((await r.turn({ chatId: 'c', text: 'hi', history: [], game: GAME, check: false })).text, 'Done.');
   assert.equal(r.searched.length, SEARCH_ROUNDS);
-  assert.equal(r.calls[SEARCH_ROUNDS].toolChoice, 'none');
+  // The last: no tool; the results as plain words, to answer from.
+  const lastReq = r.calls[SEARCH_ROUNDS];
+  assert.equal(lastReq.tools, undefined);
+  assert.ok(!lastReq.messages.some(x => x.role === 'tool' || x.toolCalls), 'no tool messages');
+  const said = lastReq.messages[lastReq.messages.length - 1];
+  assert.equal(said.role, 'user');
+  assert.match(said.content, /Results for "q0"[\s\S]*Results for "q2"[\s\S]*no more searching/);
 });
 
 test('a model without tool support (the server says 400): asked again without them, and from then on', async () => {

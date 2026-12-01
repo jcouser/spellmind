@@ -135,7 +135,9 @@ function chatMessage(m) {
     return {
       role: 'assistant',
       content: m.content ? String(m.content) : null,
-      tool_calls: m.toolCalls.map(c => ({ id: String(c.id), type: 'function', function: { name: String(c.name), arguments: typeof c.args === 'string' ? c.args : JSON.stringify(c.args ?? {}) } })),
+      // A call's own extras go back as they came (Gemini 3's thought_signature, in extra_content.google:
+      // without it, the next request is refused, 2026-12-01).
+      tool_calls: m.toolCalls.map(c => ({ id: String(c.id), type: 'function', function: { name: String(c.name), arguments: typeof c.args === 'string' ? c.args : JSON.stringify(c.args ?? {}) }, ...(c.extra ? { extra_content: c.extra } : {}) })),
     };
   }
   if (m.role === 'tool') return { role: 'tool', tool_call_id: String(m.toolCallId), content: String(m.content ?? '') };
@@ -222,9 +224,11 @@ export async function* chatParse(res, ctx) {
       if (d.refusal) refused = true;
       if (Array.isArray(d.tool_calls)) {
         for (const p of d.tool_calls) {
-          const i = Number.isInteger(p?.index) ? p.index : calls.length;
+          // By its index; without one (Gemini's), a piece with an id starts a call, one without goes on the last.
+          const i = Number.isInteger(p?.index) ? p.index : (p?.id || !calls.length ? calls.length : calls.length - 1);
           const c = calls[i] || (calls[i] = { id: '', name: '', args: '' });
           if (p.id) c.id = String(p.id);
+          if (p.extra_content && typeof p.extra_content === 'object') c.extra = p.extra_content;
           if (p.function?.name) c.name += String(p.function.name);
           if (p.function?.arguments) c.args += typeof p.function.arguments === 'string' ? p.function.arguments : JSON.stringify(p.function.arguments);
         }
@@ -253,7 +257,7 @@ export async function* chatParse(res, ctx) {
     yield { type: 'error', error: ctx.truncated() };
     return;
   }
-  const asked = toolCalls(calls.filter(Boolean).map(c => ({ id: c.id, function: { name: c.name, arguments: c.args } })));
+  const asked = toolCalls(calls.filter(Boolean).map(c => ({ id: c.id, function: { name: c.name, arguments: c.args }, extra_content: c.extra })));
   if (asked.length) yield { type: 'tool_calls', calls: asked };
   if (usage) yield { type: 'usage', usage: chatUsage(usage) };
   yield { type: 'done', finish: refused ? 'refusal' : chatFinish(finish) };
@@ -267,7 +271,8 @@ function toolCalls(list) {
     if (typeof name !== 'string' || !name) continue;
     let args = c.function.arguments;
     if (typeof args === 'string') { try { args = args.trim() ? JSON.parse(args) : {}; } catch { args = {}; } }
-    out.push({ id: c.id ? String(c.id) : `call_${i}`, name, args: args && typeof args === 'object' ? args : {} });
+    const extra = c.extra_content && typeof c.extra_content === 'object' ? c.extra_content : null;
+    out.push({ id: c.id ? String(c.id) : `call_${i}`, name, args: args && typeof args === 'object' ? args : {}, ...(extra ? { extra } : {}) });
   }
   return out;
 }

@@ -87,11 +87,26 @@ async function getJSON(fetch, url, headers = {}) {
   } finally { clearTimeout(t); }
 }
 
+// Wowhead's search matches names: the words a model adds to a web search ("Hillman's Cloak wow classic",
+// Gemini's, 2026-12-01) found nothing. They go; and with nothing found, the search goes again shorter.
+const FILLER = /\b(?:world of warcraft|wow|classic|era|vanilla|forever|wowhead|wiki|guide|location|locations|where (?:to|do i) (?:get|find|buy)|how (?:to|do i) get|drop|drops|vendor|quest|item|npc)\b/gi;
+export function wowheadQueries(query) {
+  const clean = query.replace(FILLER, ' ').replace(/[?!]/g, ' ').replace(/\s+/g, ' ').trim() || query;
+  const words = clean.split(' ');
+  const out = [clean];
+  for (let n = words.length - 1; n >= 2 && out.length < 3; n--) out.push(words.slice(0, n).join(' '));
+  return [...new Set(out)];
+}
+
 // Wowhead Classic: its search's suggestions, then the first ones' tooltips for the details.
 async function wowhead(fetch, query) {
-  const r = await getJSON(fetch, `${WOWHEAD}/classic/search/suggestions-template?q=${encodeURIComponent(query)}`);
-  if (!r.json) return { error: `wowhead_${r.status}` };
-  const list = Array.isArray(r.json.results) ? r.json.results : [];
+  let r, list = [];
+  for (const q of wowheadQueries(query)) {
+    r = await getJSON(fetch, `${WOWHEAD}/classic/search/suggestions-template?q=${encodeURIComponent(q)}`);
+    if (!r.json) return { error: `wowhead_${r.status}` };
+    list = Array.isArray(r.json.results) ? r.json.results : [];
+    if (list.some(x => WH_TYPES[x?.type])) break;
+  }
   const out = [];
   for (const x of list) {
     const type = WH_TYPES[x?.type];

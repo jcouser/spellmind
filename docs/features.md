@@ -288,7 +288,7 @@ Always available: anything the player asks, with the character attached. Chips u
 
 **In the chat window (in game, as NeverQuestAlone's chat has):**
 - A **thinking dropdown** in the window's header: the levels the app's model offers (low, medium, high, and more for some), each with its trade-off from the test of 2026-11-10 (low about 3 s, high about 10 s; higher uses more of the plan's limits). The default is medium with web search, high without.
-- A **web search** toggle beside it, shown only when the AI has search.
+- A **web search** toggle beside it. Claude, ChatGPT and Grok search with their own service; for an AI without (Gemini, Other) the app searches for it (core/ai/search/web.mjs): it offers the model a web_search tool, runs each search the model asks for with the engine picked under "Search with" (Wowhead, no setup; Brave Search, the player's key; the player's own SearXNG), and sends the results back, three rounds at most before the model must answer. Only the words searched for leave the PC. Off by default for a model on the player's own computer. A model that refuses tools (Ollama answers 400) is asked without them.
 - How it works:
   - The app lists the model's levels and whether it can search in its slot (`bridge.ai = { efforts, effort, search }`).
   - Each message carries the player's choice (`effort=high;search=0`). The service checks it against the list, falling back to its default.

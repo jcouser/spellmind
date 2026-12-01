@@ -13,7 +13,7 @@ import { app, BrowserWindow, Tray, Menu, nativeImage, nativeTheme, dialog, ipcMa
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { dataDir, readConfig, writeConfig } from '../../core/app/runner.mjs';
+import { dataDir, readConfig, writeConfig, SEARCH_KEY_ID } from '../../core/app/runner.mjs';
 import { newsSince, card } from '../../core/news.mjs';
 import { createSupervisor } from '../../core/app/supervisor.mjs';
 import { aiChoices, applyAI } from '../../core/app/settings.mjs';
@@ -255,7 +255,9 @@ async function aiStatus(cfg) {
   const list = await aiSetup.list(cfg);
   const choices = aiChoices(cfg, manifests);
   const current = list.find(x => x.current);
-  return { ...choices, list, ready: !!current?.ready, signedIn: !!list.find(x => x.id === 'chatgpt')?.ready, signingIn: !!signingIn };
+  let braveKey = false;
+  try { braveKey = (await keystore.list([SEARCH_KEY_ID])).length > 0; } catch { braveKey = false; }
+  return { ...choices, list, ready: !!current?.ready, signedIn: !!list.find(x => x.id === 'chatgpt')?.ready, signingIn: !!signingIn, braveKey };
 }
 
 // A setting the AI setup changed: saved, and the link restarted with it.
@@ -494,6 +496,23 @@ const CALLS = {
     if (!r.ok) return { ok: false, error: r.error, detail: r.detail };
     await useCfg(r.cfg, `${r.card}: key saved and working.`);
     return { ok: true, card: r.card };
+  },
+  // The Brave Search key, for the app's own web search (core/ai/search/web.mjs): kept in the OS store
+  // like an AI's, never sent back to the window or logged. Its shape only is checked: a test search
+  // would spend the player's credit.
+  saveSearchKey: async (p) => {
+    const key = keyText(p).trim();
+    if (!/^[A-Za-z0-9_-]{16,128}$/.test(key)) return { ok: false, error: 'bad_search_key' };
+    await keystore.set(SEARCH_KEY_ID, key);
+    note('Brave Search key saved: restarting the link.');
+    await sup.restart();
+    return { ok: true };
+  },
+  removeSearchKey: async () => {
+    await keystore.delete(SEARCH_KEY_ID);
+    note('Brave Search key removed.');
+    await sup.restart();
+    return { ok: true };
   },
   removeKey: async (id) => {
     const r = await aiSetup.removeKey(readConfig(DATA), String(id || ''));

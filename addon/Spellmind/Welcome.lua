@@ -223,6 +223,11 @@ WL.NEWS = {
 			"After you log in, the route window shows your last session's XP an hour until this one's is known.",
 			"Until it has learned yours, the XP an hour figures count 7 minutes a quest instead of 5: they were running high.",
 		} },
+	{ version = "0.9.1",
+		changes = {
+			"Web search for every AI: Gemini and Other (Ollama, LM Studio, OpenRouter and the like) now look things up too. The app searches for them, on Wowhead (no setup), Brave Search (your key) or your own SearXNG: \"Search with\" in the app's settings. Only the words searched for leave your PC.",
+			"For a model on your own computer, web search is off until you turn it on. It needs a model with tool support (in Ollama, one tagged \"tools\"); one without answers from memory, as before.",
+		} },
 }
 
 -- What each news's "Try it now" does: the route on, and its tab.

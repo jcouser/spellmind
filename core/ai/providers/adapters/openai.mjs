@@ -127,16 +127,38 @@ export async function* responsesParse(res, ctx) {
 
 // ---- Chat Completions ------------------------------------------------------------
 
+// A message as Chat Completions takes it: the app's web search (core/ai/search/web.mjs) adds the
+// model's tool calls ({ role: 'assistant', toolCalls: [{ id, name, args }] }) and their results
+// ({ role: 'tool', toolCallId, content }).
+function chatMessage(m) {
+  if (m.role === 'assistant' && Array.isArray(m.toolCalls) && m.toolCalls.length) {
+    return {
+      role: 'assistant',
+      content: m.content ? String(m.content) : null,
+      // A call's own extras go back as they came (Gemini 3's thought_signature, in extra_content.google:
+      // without it, the next request is refused, 2026-12-01).
+      tool_calls: m.toolCalls.map(c => ({ id: String(c.id), type: 'function', function: { name: String(c.name), arguments: typeof c.args === 'string' ? c.args : JSON.stringify(c.args ?? {}) }, ...(c.extra ? { extra_content: c.extra } : {}) })),
+    };
+  }
+  if (m.role === 'tool') return { role: 'tool', tool_call_id: String(m.toolCallId), content: String(m.content ?? '') };
+  return { role: m.role, content: String(m.content ?? '') };
+}
+
 export function chatRequest(manifest, req, { authHeaders = {}, requestOptions = null, path } = {}) {
   const messages = [];
   const sys = systemText(req.system);
   if (sys) messages.push({ role: 'system', content: sys });
-  for (const m of req.messages || []) messages.push({ role: m.role, content: String(m.content ?? '') });
+  for (const m of req.messages || []) messages.push(chatMessage(m));
   const core = { model: req.model, messages, max_tokens: req.maxTokens ?? manifest.limits.maxOutputTokens };
   // What the player's server said this model takes (Other: provider.thinking, backend), under the player's own options.
   const options = req.serverOptions ? { ...req.serverOptions, ...(requestOptions || {}) } : requestOptions;
   const body = requestBody(manifest.defaultRequestOptions, effortFragment(manifest, req.model, req.effort), options, core);
   body.messages = messages;
+  // The app's tools (web search); toolChoice 'none' on the last round, so the model answers.
+  if (Array.isArray(req.tools) && req.tools.length) {
+    body.tools = req.tools;
+    if (req.toolChoice) body.tool_choice = req.toolChoice;
+  }
   body.stream = true;
   body.stream_options = { ...(body.stream_options || {}), include_usage: true };
   return target(manifest, path || manifest.paths.chat, authHeaders, body);
@@ -172,6 +194,8 @@ export async function* chatParse(res, ctx) {
     const choice = obj.choices?.[0] || {};
     const text = choice.message?.content;
     if (text) yield { type: 'text', delta: String(text) };
+    const asked = toolCalls(choice.message?.tool_calls);
+    if (asked.length) yield { type: 'tool_calls', calls: asked };
     if (obj.usage) yield { type: 'usage', usage: chatUsage(obj.usage) };
     yield { type: 'done', finish: choice.message?.refusal ? 'refusal' : chatFinish(choice.finish_reason) };
     return;
@@ -180,6 +204,7 @@ export async function* chatParse(res, ctx) {
   let refused = false;
   let usage = null;
   let sawDone = false;
+  const calls = []; // the model's tool calls, put together from their pieces by index
   for await (const ev of readSSE(res.body)) {
     if (ev.data === '[DONE]') { sawDone = true; break; }
     const data = parseJSON(ev.data);
@@ -197,6 +222,17 @@ export async function* chatParse(res, ctx) {
       const d = choice.delta || {};
       if (d.content) yield { type: 'text', delta: String(d.content) };
       if (d.refusal) refused = true;
+      if (Array.isArray(d.tool_calls)) {
+        for (const p of d.tool_calls) {
+          // By its index; without one (Gemini's), a piece with an id starts a call, one without goes on the last.
+          const i = Number.isInteger(p?.index) ? p.index : (p?.id || !calls.length ? calls.length : calls.length - 1);
+          const c = calls[i] || (calls[i] = { id: '', name: '', args: '' });
+          if (p.id) c.id = String(p.id);
+          if (p.extra_content && typeof p.extra_content === 'object') c.extra = p.extra_content;
+          if (p.function?.name) c.name += String(p.function.name);
+          if (p.function?.arguments) c.args += typeof p.function.arguments === 'string' ? p.function.arguments : JSON.stringify(p.function.arguments);
+        }
+      }
       // Reasoning (DeepSeek's and most gateways' reasoning_content, Ollama's and LM Studio's reasoning,
       // OpenRouter's reasoning_details) keeps the stream alive and says the model thought (an empty reply
       // that ran out of room then gets more, backend roomForRetry).
@@ -221,8 +257,24 @@ export async function* chatParse(res, ctx) {
     yield { type: 'error', error: ctx.truncated() };
     return;
   }
+  const asked = toolCalls(calls.filter(Boolean).map(c => ({ id: c.id, function: { name: c.name, arguments: c.args }, extra_content: c.extra })));
+  if (asked.length) yield { type: 'tool_calls', calls: asked };
   if (usage) yield { type: 'usage', usage: chatUsage(usage) };
   yield { type: 'done', finish: refused ? 'refusal' : chatFinish(finish) };
+}
+
+// The model's tool calls: { id, name, args (an object; {} when its JSON doesn't parse) }, named ones only.
+function toolCalls(list) {
+  const out = [];
+  for (const [i, c] of (Array.isArray(list) ? list : []).entries()) {
+    const name = c?.function?.name;
+    if (typeof name !== 'string' || !name) continue;
+    let args = c.function.arguments;
+    if (typeof args === 'string') { try { args = args.trim() ? JSON.parse(args) : {}; } catch { args = {}; } }
+    const extra = c.extra_content && typeof c.extra_content === 'object' ? c.extra_content : null;
+    out.push({ id: c.id ? String(c.id) : `call_${i}`, name, args: args && typeof args === 'object' ? args : {}, ...(extra ? { extra } : {}) });
+  }
+  return out;
 }
 
 // Gemini's OpenAI-compatible list names its models "models/gemini-…"; requests take the bare id.

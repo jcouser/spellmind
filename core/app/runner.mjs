@@ -15,6 +15,7 @@ import path from 'node:path';
 import { loadManifests, createProvider, manifestFor, effortLevels, nearestEffort } from '../ai/providers/index.mjs';
 import { createKeyStore } from '../ai/security/keystore.mjs';
 import { createEgress } from '../ai/security/egress.mjs';
+import { createWebSearch, searchHosts, ENGINES, DEFAULT_ENGINE } from '../ai/search/web.mjs';
 import { createSignIns } from '../ai/signin/index.mjs';
 import { createService } from '../link/service.mjs';
 import { createCaptureForPlatform, x11Script } from '../link/capture.mjs';
@@ -48,7 +49,14 @@ export function writeConfig(dir, cfg) {
   fs.renameSync(tmp, configFile(dir));
 }
 
-/** The AI the settings name, and what the app shows of it: { m, model, effort, search } or { error }. */
+// The app's own web search (core/ai/search/web.mjs, issue #1): for an AI whose service has none, when it
+// speaks Chat Completions (Other: Ollama, LM Studio, OpenRouter…; Gemini). The Brave key is kept in the
+// OS store under this id, like an AI's.
+export const SEARCH_KEY_ID = 'brave-search';
+export const appSearchable = (m) => !!m && !m.webSearch && m.adapter === 'openai-chat';
+export const searchEngine = (cfg = {}) => (ENGINES.includes(cfg.searchWith) ? cfg.searchWith : DEFAULT_ENGINE);
+
+/** The AI the settings name, and what the app shows of it: { m, model, effort, search, appSearch } or { error }. */
 export function pickAI(cfg = {}, over = {}, manifests = loadManifests()) {
   // Other (custom) is built from the player's address and model (cfg.custom); null until it's set.
   const m = manifestFor(over.provider || cfg.provider || 'chatgpt', manifests, cfg.custom);
@@ -61,14 +69,17 @@ export function pickAI(cfg = {}, over = {}, manifests = loadManifests()) {
   // thinking got game facts (which weapon master teaches Bows) wrong most of the time in a test on
   // 2026-11-10, and high was right only at about 10 s an answer. With it, low was right 3 of 3 at
   // 6 to 10 s; medium is the default, so plain chat stays quick and facts come from the web.
-  const search = !!m.webSearch && (over.search || cfg.search || 'on') !== 'off';
+  // The app's search (an AI without its own): off by default for a model on this computer, so nothing
+  // leaves it until the player says so; on elsewhere, as an AI's own is.
+  const appSearch = appSearchable(m);
+  const search = (!!m.webSearch || appSearch) && (over.search || cfg.search || (appSearch && m.local ? 'off' : 'on')) !== 'off';
   // A level this model hasn't (one saved for another AI) goes to its nearest; a model with no levels
   // (Other) keeps the word, which its requests don't use.
   // Medium by default, search or not (the audit: without search it was High, the slowest, on the AIs
   // that already answer from memory).
   const wantEffort = over.effort || cfg.effort || 'medium';
   const effort = nearestEffort(effortLevels(m, model), wantEffort) || wantEffort;
-  return { m, model, effort, search };
+  return { m, model, effort, search, appSearch };
 }
 
 export function startSpellmind({ dataDir: DATA, cfg = {}, over = {}, onEvent = () => {}, capture: makeCapture = createCaptureForPlatform } = {}) {
@@ -76,10 +87,14 @@ export function startSpellmind({ dataDir: DATA, cfg = {}, over = {}, onEvent = (
   if (!flavorDir) return { ok: false, error: 'not_installed', detail: 'Install the addon first: pick your WoW folder.' };
   const pick = pickAI(cfg, over);
   if (pick.error) return { ok: false, error: pick.error, detail: 'Unknown AI.' };
-  const { m, model, effort, search } = pick;
+  const { m, model, effort, search, appSearch } = pick;
   const keystore = createKeyStore({ backend: 'os' });
-  // Only Other may reach this computer (a server here); every other AI only its own hosts (the security review).
-  const egress = createEgress({ allowHosts: () => new Set(m.hosts), loopbackOk: m.custom === true });
+  // Only Other may reach this computer (a server here); every other AI only its own hosts (the security
+  // review). The app's search adds its engine's hosts, and only those.
+  const engine = searchEngine(cfg);
+  const extraHosts = appSearch ? searchHosts(engine, cfg.searxng) : [];
+  const egress = createEgress({ allowHosts: () => new Set([...m.hosts, ...extraHosts]), loopbackOk: m.custom === true });
+  const webSearch = appSearch ? createWebSearch({ engine, fetch: egress.fetch, baseUrl: cfg.searxng, key: async () => { try { return await keystore.get(SEARCH_KEY_ID); } catch { return null; } } }) : null;
   const session = createSignIns({ keystore, fetch: egress.fetch }).for(m);
   // Other's key goes only to the host it was given for (cfg.custom.keyHost, core/app/ai.mjs).
   const customKeyOK = () => !m.custom || (cfg.custom?.keyHost && cfg.custom.keyHost === new URL(m.baseUrl).host);
@@ -112,14 +127,15 @@ export function startSpellmind({ dataDir: DATA, cfg = {}, over = {}, onEvent = (
   const pack = loadPack();
   log('pack', { version: pack.version, tokens: pack.tokens });
 
-  const { turn } = createTurn({ m, model, label, provider, pack, log, effort, search });
+  const { turn } = createTurn({ m, model, label, provider, pack, log, effort, search, webSearch });
+  if (webSearch) log('web-search-engine', { engine });
 
   const addonsDir = path.join(flavorDir, 'Interface', 'AddOns');
   // What the chat window's header shows and lets the player pick: the model's thinking levels and search.
   // The game's menu stops at High: Extra high and Max can pass the turn's 3 minutes, doubled by the
   // double-check (the audit). The app's window still offers them.
   const efforts = effortLevels(m, model).filter(l => l !== 'xhigh' && l !== 'max');
-  const ai = { name: m.name, model: label, efforts, effort, search: !!m.webSearch, searchOn: search };
+  const ai = { name: m.name, model: label, efforts, effort, search: !!m.webSearch || appSearch, searchOn: search };
   const SHOWN = new Set(['hello', 'msg', 'reply', 'turn-error', 'msg-refused', 'state', 'state-rejected', 'state-wait-over']);
   const svc = createService({ addonsDir, stateDir: path.join(DATA, 'link'), turn, ai, log: (k, d) => {
     log(k, d);

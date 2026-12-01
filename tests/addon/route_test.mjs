@@ -332,6 +332,14 @@ test("standing at the giver, a quest ready to hand in is done now, not joined to
   assert.ok(ks.indexOf("do:700") < ks.indexOf("turnin:700"), ks.join(" | "));
 });
 
+test("a route kept as you quest: arriving at a giver with a quest ready to hand in puts it first (the player, 2026-11-30: Costly Menace complete beside them, the shore first)", () => {
+  const vm = newVM({ before: ZONE }).login().advance(9);
+  keys(vm);
+  vm.run("STUB.player.x, STUB.player.y = 0.50, 0.52; NS.Route.Build()");
+  const ks = keys(vm);
+  assert.ok(ks[0].startsWith("turnin:701"), ks.join(" | "));
+});
+
 test('the order: 2-opt keeps a rule even where breaking it would be shorter', () => {
   const vm = session();
   // Two stops on a line: the turn-in nearer than the objective. Shorter would be turn-in first; the rule says no.

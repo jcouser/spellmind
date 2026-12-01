@@ -1553,6 +1553,28 @@ function RT.Build()
 		route.stops = RT.Order(stops, start, here, rules, lowCost)
 	end
 	end
+	-- Where you stand: a stop done on the spot (pick ups, quests ready to hand in) comes first, when no
+	-- rule holds it (the player, 2026-11-30: at the giver in Southshore, its turn-in was put after the
+	-- shore, a tie in where it added least). A stop with objectives keeps its place.
+	local function OnTheSpot(st)
+		for _, g in ipairs(st.goals) do
+			if not RT.GoalDone(g) and not (g.kind == "pickup" or (g.kind == "turnin" and Complete(g.q))) then return false end
+		end
+		return true
+	end
+	do
+		local standing = { x = here.x, y = here.y }
+		for i, st in ipairs(route.stops) do
+			if not RT.StopDone(st) and not RT.Skipped(st) and not st.map and OnTheSpot(st) and RT.Yards(st, standing, here) <= RT.GROUP_YARDS then
+				if i > 1 then
+					local trial = { st }
+					for j, o in ipairs(route.stops) do if j ~= i then trial[#trial + 1] = o end end
+					if RT.Keeps(trial, rules) then route.stops = trial end
+				end
+				break
+			end
+		end
+	end
 	route.rules = rules
 	-- Fastest leveling: what's new and slow is left out, and the route made again without it.
 	if fast and not R.routeFastPass then

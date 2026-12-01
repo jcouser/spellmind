@@ -2835,17 +2835,29 @@ function RT.LevelsText(n)
 	if n >= 0.95 and n < 1.05 then return "1 level" end
 	return string.format("%.1f levels", n)
 end
--- "Hillsbrad Foothills (finish here, ~0.4 levels) » Duskwood (~0.8 levels) » Desolace (~1.1 levels)"
-function RT.TripText(trip)
-	local bits = {}
-	for k, z in ipairs(trip.legs) do
-		-- Its worth in levels, said so (the player, 2026-11-30: "not clear what 0.3, 1.0 mean").
-		local lv = z.levels and z.levels >= 0.05 and RT.LevelsText(z.levels) or nil
-		local note = (k == 1 and trip.here) and ("finish here" .. (lv and (", " .. lv) or "")) or lv
-		bits[#bits + 1] = "|cffffd100" .. ns.Escape(z.zone or "?") .. "|r" .. (note and (" |cff888888(" .. note .. ")|r") or "")
+-- The plan, a line for each zone (the player, 2026-11-30: one line per zone, not wrapped):
+-- "Plan · 11.5k XP/hr · to level 33", then "1. Hillsbrad Foothills (finish here, 0.2 levels)", ...
+-- following: the plan followed ({ areas, names }), its zone now in green.
+function RT.TripText(trip, following, route)
+	local lines = {}
+	if following then
+		lines[1] = "|cff19ff19Following the plan|r |cff888888(click to stop)|r"
+		for k, n in ipairs(following.names or {}) do
+			local now = route and (following.areas[k] == route.area or following.areas[k] == R.routeAim)
+			lines[#lines + 1] = "   " .. k .. ". " .. (now and "|cff19ff19" or "|cffffd100") .. ns.Escape(tostring(n)) .. "|r"
+		end
+		return table.concat(lines, "\n")
 	end
 	local ph = RT.PerHour(trip.xph)
-	return table.concat(bits, " \194\187 ") .. (ph and (" · |cff19ff19" .. ph .. "|r") or "") .. " · to level " .. trip.level
+	lines[1] = "|cff19ff19Plan|r" .. (ph and (" · |cff19ff19" .. ph .. "|r") or "") .. " · to level " .. trip.level .. " |cff888888(click to follow)|r"
+	for k, z in ipairs(trip.legs) do
+		local notes = {}
+		if k == 1 and trip.here then notes[#notes + 1] = "finish here" end
+		if (z.ready or 0) > 0 and not z.here then notes[#notes + 1] = z.ready == 1 and "1 quest to hand in" or (z.ready .. " quests to hand in") end
+		if z.levels and z.levels >= 0.05 then notes[#notes + 1] = RT.LevelsText(z.levels) end
+		lines[#lines + 1] = "   " .. k .. ". |cffffd100" .. ns.Escape(z.zone or "?") .. "|r" .. (#notes > 0 and (" |cff888888(" .. table.concat(notes, ", ") .. ")|r") or "")
+	end
+	return table.concat(lines, "\n")
 end
 
 -- For the AI (the advisor part): the same ranking, best first, the player's zone marked.
@@ -3741,7 +3753,7 @@ local function Build()
 		local b = CreateFrame("Button", nil, C)
 		b:SetSize(RT.W - 40, 15)
 		b.text = Line(b, "GameFontHighlightSmall", RT.W - 40)
-		if b.text.SetMaxLines then b.text:SetMaxLines(3) end
+		if b.text.SetMaxLines then b.text:SetMaxLines(1 + RT.TRIP_LEGS) end -- the plan: a line for each zone
 		b.text:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0)
 		b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
 		b:SetScript("OnClick", function(self)
@@ -4112,14 +4124,9 @@ function RT.Draw()
 		elseif z and z.dungeon then
 			b.text:SetText(RT.DungeonText(z.dungeon))
 		elseif z and z.trip then
-			b.text:SetText("|cff19ff19Plan:|r " .. RT.TripText(z.trip))
+			b.text:SetText(RT.TripText(z.trip))
 		elseif z and z.following then
-			local names = {}
-			for k, n in ipairs(z.following.names or {}) do
-				local now = z.following.areas[k] == route.area or z.following.areas[k] == R.routeAim
-				names[#names + 1] = (now and "|cff19ff19" or "|cffffd100") .. ns.Escape(tostring(n)) .. "|r"
-			end
-			b.text:SetText("|cff19ff19Following the plan:|r " .. table.concat(names, " \194\187 ") .. " |cff888888(click to stop)|r")
+			b.text:SetText(RT.TripText(nil, z.following, route))
 		elseif z and z.faster then
 			b.text:SetText("|cff19ff19Faster in|r |cffffd100" .. ns.Escape(z.to.zone) .. ":|r " .. RT.PerHour(z.there) .. " |cff888888(" .. RT.PerHour(z.here):gsub(" XP/hr", "") .. " here)|r · " .. RT.WhereText(z.to))
 		elseif z and z.instead then

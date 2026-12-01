@@ -2125,13 +2125,13 @@ test('a trip (the player, 2026-11-29: "finish Duskwood, then Desolace"): zones i
   assert.equal(trip.here, true);
   assert.ok(trip.legs.length >= 2 && new Set(trip.legs).size === trip.legs.length, JSON.stringify(trip));
   const line = vm.evaluate('SpellmindRoute.where[1].text:GetText()').replace(/\|c[0-9a-f]{8}|\|r/g, '');
-  assert.match(line, /^Plan: Loch Modan \(finish here, [\d.]+ levels?\) » \w+ \([\d.]+ levels?\)/, line);
+  assert.match(line, /^Plan · [\d.]+k? XP\/hr · to level \d+ \(click to follow\)\n   1\. Loch Modan \(finish here, [\d.]+ levels?\)\n   2\. \w+ \([\d.]+ levels?\)/, line);
   const part = JSON.parse(vm.evaluate('NS.State.JSON.encode(NS.Advisor.Part())'));
   assert.equal(part.route.plan.length, trip.legs.length);
   // Followed: nothing to aim at yet (the steps here first); the line says it's followed.
   vm.run('SpellmindRoute.where[1].scripts.OnClick(SpellmindRoute.where[1])');
   assert.equal(vm.evaluate('tostring(NS.R.routeAim)'), 'nil');
-  assert.match(vm.evaluate('SpellmindRoute.where[1].text:GetText()'), /Following the plan:/);
+  assert.match(vm.evaluate('SpellmindRoute.where[1].text:GetText()'), /Following the plan.*\n   1\. .*Loch Modan/);
   assert.equal(JSON.parse(vm.evaluate('NS.State.JSON.encode(NS.Advisor.Part())')).route.followingPlan, true);
   // Kept per character.
   assert.deepEqual(Object.values(vm.json('SpellmindDB.routeUI.trips'))[0].names, trip.legs);
@@ -2154,7 +2154,7 @@ test('done here with a zone chosen: the band names the chosen one, "Or" offers t
   assert.match(vm.evaluate('SpellmindRoute.now:GetText()'), /Next: \|cffffd100Westfall\|r \|cff888888\(your choice\)/);
   const or = [1, 2, 3, 4].map(k => vm.evaluate(`SpellmindRoute.where[${k}].text:GetText()`) || '');
   assert.ok(or.some(x => /Ironforge/.test(x)), `Ironforge under Or now: ${JSON.stringify(or)}`);
-  assert.ok(!or.some(x => /Westfall/.test(x) && !/Plan:/.test(x)), 'not Westfall twice (the plan starts there)');
+  assert.ok(!or.some(x => /Westfall/.test(x) && !/Plan/.test(x)), 'not Westfall twice (the plan starts there)');
 });
 
 test('on a flight path the route holds still; it\'s built again where you land (the player, 2026-11-19: it changed with each zone flown over)', () => {

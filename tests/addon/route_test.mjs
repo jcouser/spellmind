@@ -669,10 +669,10 @@ test('Where next: the zones by quests left for this character and the time to ge
   // Three steps left here: the tracker shows Where next, each line a pin at that zone's quest givers.
   vm.slash('route');
   assert.equal(vm.evaluate('SpellmindRoute.whereLabel:GetText()'), 'Where next');
-  assert.equal(vm.evaluate('SpellmindRoute.where[1].text:GetText()'), '|cffffd100Ironforge:|r 2 quests to pick up (level 15–16) · ~0.2 levels · |cff19ff19~5.9k XP/hr|r · about 10 min away');
+  assert.equal(vm.evaluate('SpellmindRoute.where[2].text:GetText()'), '|cffffd100Ironforge:|r 2 quests to pick up (level 15–16) · ~0.2 levels · |cff19ff19~5.9k XP/hr|r · about 10 min away');
   // A click on a zone: the arrow points the way there (steps still left here), marked; again: back.
   // (The steps here wait: the band says where you're going, and the first line is "Quest here instead".)
-  vm.run('SpellmindRoute.where[2].scripts.OnClick(SpellmindRoute.where[2]); NS.Route.ArrowUpdate()');
+  vm.run('SpellmindRoute.where[3].scripts.OnClick(SpellmindRoute.where[3]); NS.Route.ArrowUpdate()');
   assert.equal(vm.evaluate('SpellmindArrow.text:GetText()'), 'Westfall: Gryan Stoutmantle');
   assert.match(vm.evaluate('SpellmindRoute.now:GetText()'), /On the way to.*Westfall/);
   // With both zones' XP an hour, to choose by (the player, 2026-11-29: not a "Stay in" line while questing here).
@@ -782,7 +782,7 @@ test('travel by a flight path the character knows (the player, 2026-11-19): West
   assert.deepEqual([zones[1].minutesAway, zones[1].via], [5, 'fly Thelsamar to Sentinel Hill']);
   assert.equal(zones[2].via, undefined, 'Ironforge on foot');
   vm.slash('route');
-  assert.equal(vm.evaluate('SpellmindRoute.where[1].text:GetText()'), '|cffffd100Westfall:|r 3 quests to pick up (level 14–16) · ~0.2 levels · |cff19ff19~7.9k XP/hr|r · about 5 min away by flight');
+  assert.equal(vm.evaluate('SpellmindRoute.where[2].text:GetText()'), '|cffffd100Westfall:|r 3 quests to pick up (level 14–16) · ~0.2 levels · |cff19ff19~7.9k XP/hr|r · about 5 min away by flight');
 });
 
 test('the flight map\'s spots are trusted only when the one you stand at comes out where you stand', () => {
@@ -2047,6 +2047,35 @@ test('skip chips (the player, 2026-11-19): the review\'s "Skip: <quest>" lines b
   assert.match(vm.evaluate('NS.Panel.RouteQuestion("ROUTE_REVIEW")'), /Skip: <the quest's exact name>/);
 });
 
+test('a trip (the player, 2026-11-29: "finish Duskwood, then Desolace"): zones in a row, each from where the last ends at the level it gets you to; followed, each done-here hands on to the next', () => {
+  const vm = newVM({ before: ZONE + MORE }).login().advance(9);
+  vm.slash('route');
+  // Steps left here: the trip starts here, then the zones after.
+  const trip = vm.json('(function() local t = NS.R.route.trip; local o = {} for _, z in ipairs(t.legs) do o[#o + 1] = z.zone end return { legs = o, here = t.here, level = t.level } end)()');
+  assert.equal(trip.legs[0], 'Loch Modan');
+  assert.equal(trip.here, true);
+  assert.ok(trip.legs.length >= 2 && new Set(trip.legs).size === trip.legs.length, JSON.stringify(trip));
+  const line = vm.evaluate('SpellmindRoute.where[1].text:GetText()').replace(/\|c[0-9a-f]{8}|\|r/g, '');
+  assert.match(line, /^Plan: Loch Modan \(here, ~[\d.]+\) → \w+ \(~[\d.]+\)/, line);
+  const part = JSON.parse(vm.evaluate('NS.State.JSON.encode(NS.Advisor.Part())'));
+  assert.equal(part.route.plan.length, trip.legs.length);
+  // Followed: nothing to aim at yet (the steps here first); the line says it's followed.
+  vm.run('SpellmindRoute.where[1].scripts.OnClick(SpellmindRoute.where[1])');
+  assert.equal(vm.evaluate('tostring(NS.R.routeAim)'), 'nil');
+  assert.match(vm.evaluate('SpellmindRoute.where[1].text:GetText()'), /Following the plan:/);
+  assert.equal(JSON.parse(vm.evaluate('NS.State.JSON.encode(NS.Advisor.Part())')).route.followingPlan, true);
+  // Kept per character.
+  assert.deepEqual(Object.values(vm.json('SpellmindDB.routeUI.trips'))[0].names, trip.legs);
+  // Done here: the next is the trip's second zone.
+  vm.run('STUB.quests = {}; for id = 700, 704 do STUB.completed[id] = true end; NS.Route.Build()');
+  assert.equal(vm.json('NS.Route.GetNext().to'), vm.json(`(function() for _, z in ipairs(NS.R.route.where) do if z.zone == "${trip.legs[1]}" then return z.area end end end)()`));
+  vm.run('NS.Route.Draw()');
+  assert.match(vm.evaluate('SpellmindRoute.now:GetText()'), new RegExp(`Next: .*${trip.legs[1]}.*the plan`), 'the band names the trip\'s next');
+  // Another zone chosen by hand: the trip ends.
+  vm.run('NS.Route.Aim((function() for _, z in ipairs(NS.R.route.where) do if not z.here then return z end end end)())');
+  assert.equal(vm.evaluate('tostring(NS.Route.Following())'), 'nil');
+});
+
 test('done here with a zone chosen: the band names the chosen one, "Or" offers the rest (the player, 2026-11-19)', () => {
   const vm = newVM({ before: ZONE + MORE }).login().advance(9);
   vm.run('STUB.quests = {}; for id = 700, 704 do STUB.completed[id] = true end');
@@ -2054,9 +2083,9 @@ test('done here with a zone chosen: the band names the chosen one, "Or" offers t
   assert.match(vm.evaluate('SpellmindRoute.now:GetText()'), /Next: .*Ironforge/, 'the best first');
   vm.run('NS.Route.Aim((function() for _, z in ipairs(NS.R.route.where) do if z.zone == "Westfall" then return z end end end)())');
   assert.match(vm.evaluate('SpellmindRoute.now:GetText()'), /Next: \|cffffd100Westfall\|r \|cff888888\(your choice\)/);
-  const or = [1, 2, 3].map(k => vm.evaluate(`SpellmindRoute.where[${k}].text:GetText()`) || '');
+  const or = [1, 2, 3, 4].map(k => vm.evaluate(`SpellmindRoute.where[${k}].text:GetText()`) || '');
   assert.ok(or.some(x => /Ironforge/.test(x)), `Ironforge under Or now: ${JSON.stringify(or)}`);
-  assert.ok(!or.some(x => /Westfall/.test(x)), 'not Westfall twice');
+  assert.ok(!or.some(x => /Westfall/.test(x) && !/Plan:/.test(x)), 'not Westfall twice (the plan starts there)');
 });
 
 test('on a flight path the route holds still; it\'s built again where you land (the player, 2026-11-19: it changed with each zone flown over)', () => {

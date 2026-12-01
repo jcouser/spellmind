@@ -1572,8 +1572,17 @@ function RT.Build()
 		local open = false
 		for _, s in ipairs(route.stops) do if not RT.StopDone(s) and not RT.Skipped(s) then open = true; break end end
 		local first = not open and RT.WhereLines(route)[1] or nil
+		-- Following a trip: its next zone, and done with its last.
+		local t = RT.Following()
+		local k
+		for i, a in ipairs(t and t.areas or {}) do if a == here.area then k = i end end
+		if not open and k then
+			local to = t.areas[k + 1]
+			if to then first = { area = to } else RT.StopTrip() end
+		end
 		RT.SetNext(first and { from = here.area, to = first.area } or nil)
 	end
+	route.trip = RT.Trip(route)
 	route.dungeons = RT.DungeonPicks()
 	return route
 end
@@ -2243,7 +2252,7 @@ end
 -- still had quests for them, and the AI said stay. So the zones are ranked by what's really left for
 -- this character (quests it can pick up there now, at its level, not done, and its log's quests there),
 -- against the time it takes to get there and do them. Needs QuestieDB.
-RT.WHERE_SHOWN = 5 -- lines: a class quest, up to RT.WHERE_DUNGEONS dungeons, then zones
+RT.WHERE_SHOWN = 6 -- lines: "Faster in", the trip, a class quest, up to RT.WHERE_DUNGEONS dungeons, then zones
 RT.VOLUME_WEIGHT = 1 -- in a zone's rank, its total XP counts this much against its XP an hour (both as shares of the best)
 RT.LEAVE_MINUTES = 5 -- going to a zone: this long again to the one after, in its rank
 RT.WHERE_ZONES = 3 -- of them zones, at most
@@ -2436,13 +2445,17 @@ end
 -- R.routeWhere.list = { { area, zone, map, here, quests (to pick up), inLog, low, high, minutes (to
 -- get there), spot (its quest givers, for Go), rate } }, best first; the player's own zone is in it
 -- (here = true) for the AI, so "stay" can be the answer. nil without QuestieDB or a position.
-function RT.Zones(fresh)
-	local here = RT.Here()
+-- opts, for a trip's later legs (RT.Trip): { at = { map, x, y, area, zone } (where that leg starts),
+-- level (the level by then), xpDone (the XP of the legs before), levelXP, skip = { [area] = true }
+-- (the zones before) }; nothing kept.
+function RT.Zones(fresh, opts)
+	local here = opts and opts.at or RT.Here()
 	local Q = L()
 	if not here or not Q or not here.area then return nil end
-	local level = Level()
+	local level = opts and opts.level or Level()
+	local skip, xpDone = opts and opts.skip or {}, opts and opts.xpDone or 0
 	local c = R.routeWhere
-	if not fresh and c and c.area == here.area and c.level == level and GetTime() - c.at < RT.WHERE_KEEP then return c.list end
+	if not opts and not fresh and c and c.area == here.area and c.level == level and GetTime() - c.at < RT.WHERE_KEEP then return c.list end
 	local index = DG().Index(function() R.routeWhere = nil; RT.Dirty() end)
 	if not index then return nil end
 	local log = ReadLog()
@@ -2477,7 +2490,7 @@ function RT.Zones(fresh)
 	for area, ids in pairs(index) do
 		for _, id in ipairs(ids) do
 			local f = Facts(Q, id)
-			if not log[id] and f.req <= level + RT.WHERE_SOON and f.ql >= level - RT.BELOW and f.ql <= level + RT.Above() + RT.WHERE_SOON
+			if not skip[area] and not log[id] and f.req <= level + RT.WHERE_SOON and f.ql >= level - RT.BELOW and f.ql <= level + RT.Above() + RT.WHERE_SOON
 				and not Done(id) and known[id] ~= false and not RT.Hidden(id) and not RT.NotOffered(id)
 				and DG().Fits(Q, id, ctx, Has) then
 				if f.giver == nil then
@@ -2504,7 +2517,7 @@ function RT.Zones(fresh)
 			local area
 			if Complete(id) then local fin = RT.TurnIn(Q, id, -1); area = fin and tonumber(fin.zone)
 			else area = tonumber((Try(Q.Quest.zoneOrSort, id))) end
-			if area and area > 0 then
+			if area and area > 0 and not skip[area] then
 				local z = Zone(area)
 				z.inLog, z.value = z.inLog + 1, z.value + 1
 				local kxp, kills = 0, 0
@@ -2522,7 +2535,7 @@ function RT.Zones(fresh)
 		if z then
 			for _ = 1, RT.CHAIN_PASSES do
 				local added = false
-				local reach = RT.LevelAfter(z.xp)
+				local reach = RT.LevelAfter(xpDone + z.xp)
 				for _, s in ipairs(list) do
 					if not z.ids[s.id] and s.f.req <= reach and s.f.ql <= reach + RT.Above() then
 						local ok = true
@@ -2575,7 +2588,7 @@ function RT.Zones(fresh)
 			z.xph = z.mins > 0 and z.xp / (z.mins + (travel or RT.SEA_MINUTES)) * 60 or nil
 			-- Its XP in levels (shown: "~1.3 levels"), and its pace with the way on after it too
 			-- (RT.LEAVE_MINUTES), for its rank (below).
-			local levelXP = tonumber((Try(UnitXPMax, "player"))) or 0
+			local levelXP = opts and opts.levelXP or tonumber((Try(UnitXPMax, "player"))) or 0
 			z.levels = levelXP > 0 and z.xp / levelXP or nil
 			z.pace = z.mins > 0 and z.xp / (z.mins + (travel or RT.SEA_MINUTES) + (isHere and 0 or RT.LEAVE_MINUTES)) * 60 or 0
 			z.givers, z.ids = nil, nil
@@ -2601,14 +2614,110 @@ function RT.Zones(fresh)
 	end
 	table.sort(others, Better)
 	-- The zone the player chose stays, however it ranks (or it would drop out of the list on the way).
+	-- And the next one noted (a trip's).
+	local noted = RT.GetNext()
 	while #others > RT.WHERE_MAX do
 		local k = #others
-		if R.routeAim and others[k].area == R.routeAim then k = k - 1 end
+		while k > 1 and ((R.routeAim and others[k].area == R.routeAim) or (noted and others[k].area == noted.to)) do k = k - 1 end
 		table.remove(others, k)
 	end
 	if mine then others[#others + 1] = mine; table.sort(others, Better) end
-	R.routeWhere = { at = GetTime(), area = here.area, level = level, list = others }
+	if not opts then R.routeWhere = { at = GetTime(), area = here.area, level = level, list = others } end
 	return others
+end
+
+-- A trip (the player, 2026-11-29: "finish off what Duskwood has to offer, then move on to Desolace"):
+-- up to RT.TRIP_LEGS zones in a row, each chosen as Where next would choose it at the level the ones
+-- before it get you to, from where they end. The first: the zone chosen (Aim), else this one while
+-- its steps last, else the best. { legs = { zone }, xp, minutes, xph, level (by the end), here (the
+-- first is this zone) }, or nil for fewer than two. Kept while Where next's count is.
+RT.TRIP_LEGS = 3
+function RT.Trip(route)
+	route = route or R.route
+	local list = route and route.where
+	local here = route and not route.nowhere and not route.prep and not route.classLine and RT.Here()
+	if not list or #list == 0 or not here or not here.area then return nil end
+	local w = R.routeWhere
+	local open = RT.Current() ~= nil
+	local key = tostring(w and w.at) .. ":" .. tostring(R.routeAim) .. ":" .. tostring(open) .. ":" .. here.area
+	if R.routeTrip and R.routeTrip.key == key then return R.routeTrip.trip end
+	local first, mine, best
+	for _, z in ipairs(list) do
+		if z.here then mine = z
+		elseif R.routeAim and z.area == R.routeAim then first = z
+		elseif not best then best = z end
+	end
+	local isHere = false
+	if not first and open and mine and (mine.xp or 0) > 0 then first, isHere = mine, true end
+	first = first or best
+	local trip
+	if first then
+		local legs, skip = { first }, { [here.area] = true, [first.area] = true }
+		local xp, minutes = first.xp or 0, (first.mins or 0) + (isHere and 0 or (first.minutes or 0))
+		local base = RT.XP_TO_LEVEL[Level()]
+		local max = tonumber((Try(UnitXPMax, "player"))) or 0
+		local scale = (base and max > 0) and max / base or 1
+		local at = first
+		for _ = 2, RT.TRIP_LEGS do
+			local lv = RT.LevelAfter(xp)
+			local start = at.here and { map = here.map, x = here.x, y = here.y, area = here.area, zone = here.zone }
+				or { map = at.map, x = at.spot and at.spot.x or 50, y = at.spot and at.spot.y or 50, area = at.area, zone = at.zone }
+			local nextList = RT.Zones(true, { at = start, level = lv, xpDone = xp, skip = skip, levelXP = (RT.XP_TO_LEVEL[lv] or base or 0) * scale })
+			local z
+			for _, c in ipairs(nextList or {}) do if not c.here and not skip[c.area] then z = c; break end end
+			if not z then break end
+			legs[#legs + 1] = z
+			skip[z.area] = true
+			xp, minutes = xp + (z.xp or 0), minutes + (z.mins or 0) + (z.minutes or 0)
+			at = z
+		end
+		if #legs >= 2 then
+			trip = { legs = legs, xp = xp, minutes = minutes, xph = minutes > 0 and xp / minutes * 60 or nil, level = RT.LevelAfter(xp), here = isHere or nil }
+		end
+	end
+	R.routeTrip = { key = key, trip = trip }
+	return trip
+end
+
+-- The trip followed (its zones' areas and names), per character through /reload: SpellmindDB.routeUI
+-- .trips[key] = { areas = { area }, names = { zone } }. Each zone's done-here hands on to the next
+-- (Build); the last one's ends it. Another zone chosen, or Quest here instead, ends it.
+local function Trips()
+	local ui = ModeUI()
+	ui.trips = type(ui.trips) == "table" and ui.trips or {}
+	return ui.trips
+end
+function RT.Following()
+	local key = AimKey()
+	local t = key and Trips()[key]
+	if type(t) ~= "table" or type(t.areas) ~= "table" or #t.areas == 0 then return nil end
+	return t
+end
+function RT.StopTrip()
+	local key = AimKey()
+	if key then Trips()[key] = nil end
+end
+function RT.StartTrip(trip)
+	local key = AimKey()
+	if not key or not trip or not trip.legs then return end
+	local t = { areas = {}, names = {} }
+	for k, z in ipairs(trip.legs) do t.areas[k], t.names[k] = z.area, z.zone end
+	Trips()[key] = t
+	local first = trip.legs[1]
+	RT.SetNext(nil)
+	if first.here then RT.SetAim(nil) else RT.SetAim(first.area, R.route and R.route.area) end
+	RT.Refresh()
+end
+-- "Hillsbrad Foothills (here, ~0.4) → Duskwood (~0.8) → Desolace (~1.1)"
+function RT.TripText(trip)
+	local bits = {}
+	for k, z in ipairs(trip.legs) do
+		local lv = z.levels and z.levels >= 0.05 and string.format("~%.1f", z.levels) or nil
+		local note = (k == 1 and trip.here) and ("here" .. (lv and (", " .. lv) or "")) or lv
+		bits[#bits + 1] = "|cffffd100" .. ns.Escape(z.zone or "?") .. "|r" .. (note and (" |cff888888(" .. note .. ")|r") or "")
+	end
+	local ph = RT.PerHour(trip.xph)
+	return table.concat(bits, " \226\134\146 ") .. (ph and (" · |cff19ff19" .. ph .. "|r") or "") .. " · to level " .. trip.level
 end
 
 -- For the AI (the advisor part): the same ranking, best first, the player's zone marked.
@@ -2634,6 +2743,7 @@ end
 function RT.Aim(z)
 	if type(z) ~= "table" then return end
 	RT.SetNext(nil)
+	RT.StopTrip()
 	if R.routeAim == z.area and not R.routeAimAuto then RT.SetAim(nil) else RT.SetAim(z.area, R.route and R.route.area) end
 	RT.Refresh()
 end
@@ -2659,10 +2769,13 @@ function RT.WhereText(z)
 	return table.concat(bits, ", ") .. lv .. (ph and (" · |cff19ff19" .. ph .. "|r") or "") .. (z.minutes and (" · about " .. z.minutes .. " min" .. how) or "")
 end
 
--- The zone the arrow heads for: the one the player chose (Aim), else nil.
+-- The zone the arrow heads for: the one the player chose (Aim), else the one noted next when this
+-- one was done (a trip's next, RT.SetNext), else nil.
 function RT.NextZone(route)
-	if not R.routeAim then return nil end
-	for _, z in ipairs(route and route.where or {}) do if z.area == R.routeAim then return z end end
+	local nxt = not R.routeAim and RT.GetNext()
+	local want = R.routeAim or (nxt and route and nxt.from == route.area and nxt.to)
+	if not want then return nil end
+	for _, z in ipairs(route and route.where or {}) do if z.area == want then return z end end
 	return nil
 end
 
@@ -3502,6 +3615,11 @@ local function Build()
 				RT.SetMode("class", z.classLine.id, z.classLine.name)
 			elseif z and z.dungeon then
 				RT.SetMode("dungeon", z.dungeon.name)
+			elseif z and z.trip then
+				RT.StartTrip(z.trip)
+			elseif z and z.following then
+				RT.StopTrip()
+				RT.Refresh()
 			elseif z and z.faster then
 				RT.Aim(z.to)
 			elseif z then
@@ -3720,7 +3838,10 @@ function RT.Draw()
 		-- The zone the player chose, else the best (the player, 2026-11-19: Wetlands chosen, the band still
 		-- said Stormwind City).
 		local nz = RT.NextZone(route) or wl[1]
-		f.now:SetText("|cff19ff19Done here at your level.|r Next: |cffffd100" .. ns.Escape(nz.zone) .. "|r" .. (R.routeAim == nz.area and (" |cff888888" .. (R.routeAimAuto and "(heading there)" or "(your choice)") .. "|r") or ""))
+		local planned = false
+		for _, a in ipairs((RT.Following() or {}).areas or {}) do if a == nz.area then planned = true end end
+		f.now:SetText("|cff19ff19Done here at your level.|r Next: |cffffd100" .. ns.Escape(nz.zone) .. "|r" .. (planned and " |cff888888(the plan)|r"
+			or (R.routeAim == nz.area and (" |cff888888" .. (R.routeAimAuto and "(heading there)" or "(your choice)") .. "|r")) or ""))
 		sub = RT.WhereText(nz)
 	elseif not cur then
 		f.now:SetText("|cff19ff19Nothing left here that Spellmind knows of.|r" .. (route.db and "" or
@@ -3825,16 +3946,20 @@ function RT.Draw()
 		local mine
 		for _, z in ipairs(route.where or {}) do if z.here then mine = z end end
 		if left > 0 then shownWhere[1] = { instead = true, area = going.area, zone = route.zone, left = left, here = mine and mine.xph, there = going.xph } end
+		if RT.Following() then shownWhere[#shownWhere + 1] = { following = RT.Following() } end
 		for _, z in ipairs(route.where or {}) do
 			if not z.here and z ~= going and #shownWhere < RT.WHERE_ZONES then shownWhere[#shownWhere + 1] = z end
 		end
 	else
 		local named = not cur and (RT.NextZone(route) or wl[1]) or nil
 		local ready = RT.ClassReady(route)
-		if ready then shownWhere[#shownWhere + 1] = { classLine = ready } end
 		-- Fastest leveling: a zone much faster than here, said first (going is the player's: a click).
 		local faster = cur and RT.Faster(route)
 		if faster then shownWhere[#shownWhere + 1] = faster end
+		-- The trip: the one followed, else the one planned (a click to follow it).
+		if RT.Following() then shownWhere[#shownWhere + 1] = { following = RT.Following() }
+		elseif route.trip then shownWhere[#shownWhere + 1] = { trip = route.trip } end
+		if ready then shownWhere[#shownWhere + 1] = { classLine = ready } end
 		for _, d in ipairs(route.dungeons or {}) do if #shownWhere < RT.WHERE_SHOWN then shownWhere[#shownWhere + 1] = { dungeon = d } end end
 		for _, z in ipairs(wl) do if z ~= named and (not faster or z ~= faster.to) and #shownWhere < RT.WHERE_SHOWN then shownWhere[#shownWhere + 1] = z end end
 	end
@@ -3848,6 +3973,15 @@ function RT.Draw()
 			b.text:SetText("|cffff9933Class quest:|r |cffffd100" .. ns.Escape(l.name) .. "|r · " .. ns.Escape(l.current.from or l.current.name))
 		elseif z and z.dungeon then
 			b.text:SetText(RT.DungeonText(z.dungeon))
+		elseif z and z.trip then
+			b.text:SetText("|cff19ff19Plan:|r " .. RT.TripText(z.trip))
+		elseif z and z.following then
+			local names = {}
+			for k, n in ipairs(z.following.names or {}) do
+				local now = z.following.areas[k] == route.area or z.following.areas[k] == R.routeAim
+				names[#names + 1] = (now and "|cff19ff19" or "|cffffd100") .. ns.Escape(tostring(n)) .. "|r"
+			end
+			b.text:SetText("|cff19ff19Following the plan:|r " .. table.concat(names, " \226\134\146 ") .. " |cff888888(click to stop)|r")
 		elseif z and z.faster then
 			b.text:SetText("|cff19ff19Faster in|r |cffffd100" .. ns.Escape(z.to.zone) .. ":|r " .. RT.PerHour(z.there) .. " |cff888888(" .. RT.PerHour(z.here):gsub(" XP/hr", "") .. " here)|r · " .. RT.WhereText(z.to))
 		elseif z and z.instead then
@@ -4677,8 +4811,17 @@ function RT.Part()
 	for _, t in pairs((RT.FastLeftOut())) do if #outList < 6 then outList[#outList + 1] = t end end
 	table.sort(outList)
 	local faster = RT.Faster(route)
+	-- The trip: the one followed, else the one planned ("Duskwood (~0.8 levels)").
+	local plan, following = {}, RT.Following()
+	if following then
+		for _, n in ipairs(following.names or {}) do plan[#plan + 1] = tostring(n) end
+	elseif route.trip then
+		for _, z in ipairs(route.trip.legs) do
+			plan[#plan + 1] = tostring(z.zone) .. (z.levels and string.format(" (~%.1f levels)", z.levels) or "")
+		end
+	end
 	return O("zone", route.zone, "mode", RT.FastOn() and "fastest leveling" or "all quests", "leftOut", #outList > 0 and outList or nil,
-		"fasterIn", faster and faster.to.zone or nil, "dungeonQuests", #inRuns > 0 and inRuns or nil, "step", i, "of", total, "steps", #steps > 0 and steps or nil,
+		"fasterIn", faster and faster.to.zone or nil, "plan", #plan > 0 and plan or nil, "followingPlan", following and true or nil, "dungeonQuests", #inRuns > 0 and inRuns or nil, "step", i, "of", total, "steps", #steps > 0 and steps or nil,
 		"xpPerHour", earned and earned > 0 and math.floor(earned) or nil, "minutesToLevel", toLevel and math.floor(toLevel + 0.5) or nil,
 		"routeXpPerHour", est and math.floor(est) or nil,
 		"killSeconds", kills > 0 and math.floor(RT.KillSeconds() + 0.5) or nil, "questMinutes", quests > 0 and math.floor(RT.QuestMinutes() + 0.5) or nil,

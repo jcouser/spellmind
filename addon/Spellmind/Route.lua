@@ -1577,6 +1577,27 @@ function RT.Build()
 		end
 	end
 	route.rules = rules
+	-- Nothing left here but pick ups for later (quests a few levels up, picked up where the route goes):
+	-- done here, and they're named under Elsewhere (the player, 2026-12-01: sent to Refuge Pointe for
+	-- Worth Its Weight in Gold [36] at 32, the last step, then on to the next zone for good).
+	do
+		local left, onlyLater = false, true
+		for _, st in ipairs(route.stops) do
+			for _, g in ipairs(st.goals) do
+				if not RT.GoalDone(g) and not RT.GoalOff(g) then
+					left = true
+					if not g.later then onlyLater = false end
+				end
+			end
+		end
+		if left and onlyLater then
+			route.laterPickups = {}
+			for _, st in ipairs(route.stops) do
+				for _, g in ipairs(st.goals) do if g.later and not RT.GoalDone(g) then route.laterPickups[#route.laterPickups + 1] = g.title end end
+			end
+			route.stops = {}
+		end
+	end
 	-- Fastest leveling: what's new and slow is left out, and the route made again without it.
 	if fast and not R.routeFastPass then
 		local drop = RT.FastDrops(route, route.worth, fast)
@@ -3909,9 +3930,10 @@ function RT.AwayLines(route)
 		if i > 2 then break end
 		lines[#lines + 1] = "|cff888888After " .. ns.Escape(on) .. ":|r " .. Names(after[on], 2)
 	end
-	if #(route.later or {}) > 0 then
+	if #(route.later or {}) + #(route.laterPickups or {}) > 0 then
 		local later = {}
-		for _, t in ipairs(route.later) do later[#later + 1] = { title = t } end
+		for _, t in ipairs(route.later or {}) do later[#later + 1] = { title = t } end
+		for _, t in ipairs(route.laterPickups or {}) do later[#later + 1] = { title = t } end
 		lines[#lines + 1] = "|cff888888Above your level for now:|r " .. Names(later, 2)
 	end
 	return lines
@@ -4372,7 +4394,9 @@ function RT.ArrowTarget()
 		end
 		return { world = target, text = text, path = RT.TrailTo(cur.key .. "@" .. math.floor(cx * 10) .. "," .. math.floor(cy * 10), target), step = cur }
 	end
-	z = z or RT.WhereLines(route)[1]
+	-- Else the zone noted next (a trip's), as the band says it (the player, 2026-12-01: the band said
+	-- "Next: Stranglethorn Vale (the plan)" and the way there led to the boat for Desolace), else the best.
+	z = z or RT.NextZone(route) or RT.WhereLines(route)[1]
 	if not z then return nil end
 	if z.spot then
 		local plan = RT.PlanTo("zone:" .. tostring(z.area), { map = z.map, x = z.spot.x, y = z.spot.y },

@@ -2183,6 +2183,30 @@ test('a trip (the player, 2026-11-29: "finish Duskwood, then Desolace"): zones i
   assert.equal(vm.evaluate('tostring(NS.Route.Following())'), 'nil');
 });
 
+test('done here, the arrow heads for the zone noted next (a trip\'s), as the band says, not the best one (the player, 2026-12-01: "Next: Stranglethorn Vale (the plan)", the way there to Desolace)', () => {
+  const vm = newVM({ before: ZONE + MORE }).login().advance(9);
+  vm.run('STUB.quests = {}; for id = 700, 704 do STUB.completed[id] = true end');
+  vm.slash('route');
+  const best = vm.json('(function() for _, z in ipairs(NS.R.route.where) do if not z.here then return z.zone end end end)()');
+  const other = vm.json(`(function() for _, z in ipairs(NS.R.route.where) do if not z.here and z.zone ~= "${best}" then return z.zone end end end)()`);
+  vm.run(`(function() for _, z in ipairs(NS.R.route.where) do if z.zone == "${other}" then NS.Route.SetNext({ from = NS.R.route.area, to = z.area }) end end end)(); NS.Route.Draw()`);
+  assert.match(vm.evaluate('SpellmindRoute.now:GetText()'), new RegExp(`Next: \\|cffffd100${other}`));
+  assert.equal(vm.evaluate('NS.Route.ArrowTarget().zone.zone'), other, `the arrow too, not ${best}`);
+});
+
+test('nothing left here but pick ups for later: done here, and they\'re named under Elsewhere (the player, 2026-12-01: sent to a giver for a level 36 quest at 32, then on to the next zone)', () => {
+  const vm = newVM({ before: ZONE + MORE + `
+    -- Level 15; one quest at 18 (for later), its giver right where the player stands.
+    STUB.qdb.npcs[830] = { name = "Bounty Board", zone = 38, spawns = { [38] = { { 40.5, 40.5 } } }, friendly = "A" }
+    STUB.qdb.quests[731] = { name = "Worth Its Weight", zone = 38, level = 18, req = 14, npc = 830, ender = 830 }` }).login().advance(9);
+  vm.run('STUB.quests = {}; for id = 700, 704 do STUB.completed[id] = true end');
+  vm.slash('route');
+  assert.equal(vm.evaluate('NS.Route.Current() and "steps" or "none"'), 'none', 'done here');
+  assert.match(vm.evaluate('SpellmindRoute.now:GetText()'), /Done here at your level/);
+  const away = [].concat(Object.values(vm.json('NS.Route.AwayLines(NS.R.route)') || {})).join('\n').replace(/\|c[0-9a-f]{8}|\|r/g, '');
+  assert.match(away, /Above your level for now: Worth Its Weight/);
+});
+
 test('done here with a zone chosen: the band names the chosen one, "Or" offers the rest (the player, 2026-11-19)', () => {
   const vm = newVM({ before: ZONE + MORE }).login().advance(9);
   vm.run('STUB.quests = {}; for id = 700, 704 do STUB.completed[id] = true end');

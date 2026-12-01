@@ -5935,21 +5935,33 @@ end
 -- points on, never the target (the player, 2026-11-20, in Stormwind: the target was nearer in a straight
 -- line than the trail around the walls), and that one dropped too once they're past it toward the next.
 -- The minimap and the world map alike (the player, 2026-11-20: the map's line went back to a point walked past).
+-- The stretch the player is beside, not its nearest corner (the player, 2026-12-01: beside the middle
+-- of a long straight stretch, its nearest corner was where the way started, behind them: the line ran
+-- back to it and turned round): from that stretch's far end on. Never the target's own stretch, unless
+-- it's the only one.
 function RT.Ahead(me, list)
-	local from, fd = 1, nil
-	for k, p in ipairs(list) do
-		if (k < #list or #list == 1) and (p.c == nil or p.c == me.c) then
-			local d = (p.x - me.x) ^ 2 + (p.y - me.y) ^ 2
-			if not fd or d < fd then from, fd = k, d end
+	if #list <= 1 then
+		local out = {}
+		for k, p in ipairs(list) do out[k] = p end
+		return out
+	end
+	local last = #list > 2 and #list - 2 or 1 -- the stretches looked at: 1 .. last (k to k + 1)
+	local best, bd = nil, nil
+	for k = 1, last do
+		local a, b = list[k], list[k + 1]
+		if (a.c == nil or a.c == me.c) and (b.c == nil or b.c == me.c) then
+			local abx, aby = b.x - a.x, b.y - a.y
+			local len2 = abx * abx + aby * aby
+			local t = len2 > 0 and math.max(0, math.min(1, ((me.x - a.x) * abx + (me.y - a.y) * aby) / len2)) or 0
+			local px, py = a.x + t * abx, a.y + t * aby
+			local d = (me.x - px) ^ 2 + (me.y - py) ^ 2
+			if not bd or d < bd then best, bd = { k = k, t = t }, d end
 		end
 	end
+	-- Before the way's start (beside its first point, not yet along it): from the start.
+	local from = (not best or (best.k == 1 and best.t == 0)) and 1 or best.k + 1
 	local out = {}
 	for k = from, #list do out[#out + 1] = list[k] end
-	if #out > 1 then
-		local a, b = out[1], out[2]
-		local abx, aby = b.x - a.x, b.y - a.y
-		if (me.x - a.x) * abx + (me.y - a.y) * aby > 0 then table.remove(out, 1) end
-	end
 	return out
 end
 

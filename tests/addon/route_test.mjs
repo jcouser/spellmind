@@ -2958,6 +2958,26 @@ test('items sold nearby and dropped far away: bought (the player, 2026-11-20: Th
   assert.equal(g.from, 'Ironforge Seller');
 });
 
+test('the line from you starts beside you on the way, not back at its nearest corner (the player, 2026-12-01: it ran back to where the way began, then turned round)', () => {
+  const vm = session();
+  // Planned from (0, 0): a short dip to a corner, then a long straight stretch the other way to the target.
+  // You've walked on since, beside that stretch's middle.
+  const r = vm.json(`(function()
+    local list = { { c = 0, x = 0, y = 0 }, { c = 0, x = 60, y = -60 }, { c = 0, x = -1000, y = 1000 }, { c = 0, x = -1050, y = 1050 }, { c = 0, x = -1100, y = 1100 } }
+    local out = NS.Route.Ahead({ c = 0, x = -300, y = 330 }, list)
+    local o = {}
+    for _, p in ipairs(out) do o[#o + 1] = p.x end
+    return o
+  end)()`);
+  assert.deepEqual(r, [-1000, -1050, -1100], 'the corner and the start behind are gone');
+  // Before the way's start: it's kept.
+  const before = vm.json(`(function()
+    local list = { { c = 0, x = 0, y = 0 }, { c = 0, x = 100, y = 0 }, { c = 0, x = 200, y = 0 } }
+    return #NS.Route.Ahead({ c = 0, x = -50, y = 0 }, list)
+  end)()`);
+  assert.equal(before, 3);
+});
+
 test('a trail around a wall: the minimap and the arrow follow it, though the target is nearer in a straight line (the player, 2026-11-20, in Stormwind)', () => {
   const vm = session();
   vm.slash('route');

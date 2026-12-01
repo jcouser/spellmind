@@ -2711,12 +2711,18 @@ function RT.StartTrip(trip)
 	if first.here then RT.SetAim(nil) else RT.SetAim(first.area, R.route and R.route.area) end
 	RT.Refresh()
 end
--- "Hillsbrad Foothills (here, ~0.4) → Duskwood (~0.8) → Desolace (~1.1)"
+-- "~0.3 levels", "~1 level"
+function RT.LevelsText(n)
+	if n >= 0.95 and n < 1.05 then return "~1 level" end
+	return string.format("~%.1f levels", n)
+end
+-- "Hillsbrad Foothills (finish here, ~0.4 levels) » Duskwood (~0.8 levels) » Desolace (~1.1 levels)"
 function RT.TripText(trip)
 	local bits = {}
 	for k, z in ipairs(trip.legs) do
-		local lv = z.levels and z.levels >= 0.05 and string.format("~%.1f", z.levels) or nil
-		local note = (k == 1 and trip.here) and ("here" .. (lv and (", " .. lv) or "")) or lv
+		-- Its worth in levels, said so (the player, 2026-11-30: "not clear what 0.3, 1.0 mean").
+		local lv = z.levels and z.levels >= 0.05 and RT.LevelsText(z.levels) or nil
+		local note = (k == 1 and trip.here) and ("finish here" .. (lv and (", " .. lv) or "")) or lv
 		bits[#bits + 1] = "|cffffd100" .. ns.Escape(z.zone or "?") .. "|r" .. (note and (" |cff888888(" .. note .. ")|r") or "")
 	end
 	local ph = RT.PerHour(trip.xph)

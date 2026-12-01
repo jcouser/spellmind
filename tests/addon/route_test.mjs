@@ -1952,6 +1952,10 @@ test('Fastest leveling (the player, 2026-11-29): the slow quest is left out, sai
   assert.ok(routeKeys(vm).includes(':700'), 'the rest stays');
   assert.deepEqual(vm.json('{ select(2, NS.Route.FastLeftOut()) }'), [1]);
   assert.match(vm.evaluate('NS.Route.LeftText()'), / · Fastest leveling: 1 quest left out$/);
+  // The window: short in its header (the title stays clear), the mode on the pace line.
+  vm.run('NS.Route.Draw()');
+  assert.match(vm.evaluate('SpellmindRoute.step:GetText()'), /steps? left · 1 left out$/);
+  assert.match(vm.evaluate('SpellmindRoute.pace:GetText()'), /^|cffffd100Fastest leveling|r/);
   const part = JSON.parse(vm.evaluate('NS.State.JSON.encode(NS.Advisor.Part())'));
   assert.equal(part.route.mode, 'fastest leveling');
   assert.deepEqual(part.route.leftOut, ["Hermit's Errand"]);
@@ -2056,7 +2060,7 @@ test('a trip (the player, 2026-11-29: "finish Duskwood, then Desolace"): zones i
   assert.equal(trip.here, true);
   assert.ok(trip.legs.length >= 2 && new Set(trip.legs).size === trip.legs.length, JSON.stringify(trip));
   const line = vm.evaluate('SpellmindRoute.where[1].text:GetText()').replace(/\|c[0-9a-f]{8}|\|r/g, '');
-  assert.match(line, /^Plan: Loch Modan \(here, ~[\d.]+\) → \w+ \(~[\d.]+\)/, line);
+  assert.match(line, /^Plan: Loch Modan \(here, ~[\d.]+\) » \w+ \(~[\d.]+\)/, line);
   const part = JSON.parse(vm.evaluate('NS.State.JSON.encode(NS.Advisor.Part())'));
   assert.equal(part.route.plan.length, trip.legs.length);
   // Followed: nothing to aim at yet (the steps here first); the line says it's followed.

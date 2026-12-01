@@ -1838,6 +1838,9 @@ local function Minutes(m)
 end
 function RT.PaceText(route)
 	local bits = {}
+	-- The mode, while it's on (the player, 2026-11-30: said in the header, it ran into the title).
+	route = route or R.route
+	if RT.FastOn() and route and not route.prep and not route.classLine and not route.nowhere then bits[#bits + 1] = "|cffffd100Fastest leveling|r" end
 	local rate, toLevel, last = RT.Pace()
 	if rate and rate > 0 and last then
 		bits[#bits + 1] = "|cff888888Last session " .. RT.PerHour(rate) .. "|r"
@@ -2717,7 +2720,7 @@ function RT.TripText(trip)
 		bits[#bits + 1] = "|cffffd100" .. ns.Escape(z.zone or "?") .. "|r" .. (note and (" |cff888888(" .. note .. ")|r") or "")
 	end
 	local ph = RT.PerHour(trip.xph)
-	return table.concat(bits, " \226\134\146 ") .. (ph and (" · |cff19ff19" .. ph .. "|r") or "") .. " · to level " .. trip.level
+	return table.concat(bits, " \194\187 ") .. (ph and (" · |cff19ff19" .. ph .. "|r") or "") .. " · to level " .. trip.level
 end
 
 -- For the AI (the advisor part): the same ranking, best first, the player's zone marked.
@@ -2899,7 +2902,9 @@ end
 -- What's left (the player, 2026-11-20: "Step 3 of 25" was the current step's place in a list that
 -- starts again at each rebuild, and counted the skipped): "22 steps left", "22 steps left · 2 skipped",
 -- or "" with nothing left.
-function RT.LeftText()
+-- short: the route window's header (the player, 2026-11-30: the long one ran into the title): what's
+-- left out only; the mode is said on the pace line.
+function RT.LeftText(short)
 	local left, skipped = 0, 0
 	for _, s in ipairs(R.route and R.route.stops or {}) do
 		if not RT.StopDone(s) then
@@ -2912,7 +2917,8 @@ function RT.LeftText()
 	local _, out = RT.FastLeftOut()
 	local route = R.route
 	local fast = RT.FastOn() and route and not route.prep and not route.classLine
-		and (" · Fastest leveling: " .. (out > 0 and (out .. (out == 1 and " quest" or " quests") .. " left out") or "all worth doing")) or ""
+		and (short and (out > 0 and (" · " .. out .. " left out") or "")
+			or (" · Fastest leveling: " .. (out > 0 and (out .. (out == 1 and " quest" or " quests") .. " left out") or "all worth doing"))) or ""
 	return left .. (left == 1 and " step left" or " steps left") .. (skipped > 0 and (" · " .. skipped .. " skipped") or "") .. fast
 end
 
@@ -3534,6 +3540,10 @@ local function Build()
 	f.fold:SetScript("OnClick", function() local ui = UI(); ui.compact = not ui.compact or nil; RT.Draw() end)
 	f.step = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	f.step:SetPoint("RIGHT", f.fold, "LEFT", -4, 0)
+	-- The title cut short (…) before the count, never under it.
+	f.title:SetPoint("RIGHT", f.step, "LEFT", -8, 0)
+	f.title:SetJustifyH("LEFT")
+	if f.title.SetWordWrap then f.title:SetWordWrap(false) end
 	-- The current step, on a lighter band: its line (with progress), the names under a many-quest
 	-- line, and Go; then up to two more lines of the same stop.
 	f.band = CreateFrame("Frame", nil, f, "BackdropTemplate")
@@ -3816,7 +3826,7 @@ function RT.Draw()
 	local going = RT.Traveling(route)
 	if going and not cur and route.area == R.routeAimFrom then going = nil end
 	if going then cur = nil end
-	f.step:SetText(going and "" or RT.LeftText())
+	f.step:SetText(going and "" or RT.LeftText(true))
 	local groups = cur and RT.Groups(cur) or {}
 	local sub
 	-- In a dungeon, the run's list read again at each draw: the quest log's counts move as you go.
@@ -3981,7 +3991,7 @@ function RT.Draw()
 				local now = z.following.areas[k] == route.area or z.following.areas[k] == R.routeAim
 				names[#names + 1] = (now and "|cff19ff19" or "|cffffd100") .. ns.Escape(tostring(n)) .. "|r"
 			end
-			b.text:SetText("|cff19ff19Following the plan:|r " .. table.concat(names, " \226\134\146 ") .. " |cff888888(click to stop)|r")
+			b.text:SetText("|cff19ff19Following the plan:|r " .. table.concat(names, " \194\187 ") .. " |cff888888(click to stop)|r")
 		elseif z and z.faster then
 			b.text:SetText("|cff19ff19Faster in|r |cffffd100" .. ns.Escape(z.to.zone) .. ":|r " .. RT.PerHour(z.there) .. " |cff888888(" .. RT.PerHour(z.here):gsub(" XP/hr", "") .. " here)|r · " .. RT.WhereText(z.to))
 		elseif z and z.instead then

@@ -1571,7 +1571,7 @@ function RT.Build()
 	if not R.routeAim then
 		local open = false
 		for _, s in ipairs(route.stops) do if not RT.StopDone(s) and not RT.Skipped(s) then open = true; break end end
-		local first = not open and RT.WhereLines(route)[1] or nil
+		local first = not open and (RT.FinishZone(route) or RT.WhereLines(route)[1]) or nil
 		-- Following a trip: its next zone, and done with its last.
 		local t = RT.Following()
 		local k
@@ -1982,6 +1982,7 @@ ns.On("PLAYER_LOGIN", function() pcall(RT.NotePace, true) end)
 RT.LEARN_KILLS, RT.LEARN_QUESTS = 60, 20
 RT.LEARN_PRIOR_KILLS, RT.LEARN_PRIOR_QUESTS = 10, 3
 RT.LEARN_KILL_MAX = 120
+RT.LEARN_QUEST_MAX = 40 -- minutes
 RT.LEARN_IDLE = 90
 RT.LEARN_KILL_RANGE, RT.LEARN_QUEST_RANGE = { 6, 90 }, { 1.5, 20 } -- seconds a kill, minutes a quest
 local function LearnStore()
@@ -2089,6 +2090,9 @@ function RT.LearnTurnIn(id)
 	local own = math.max(0, p.since - p.sinceKill)
 	p.since, p.sinceKill = 0, 0
 	if (id and RT.DungeonOf(id)) or Try(rawget(_G, "IsInInstance")) then return end
+	-- Longer than RT.LEARN_QUEST_MAX: something else in between (the player's, 2026-11-30: 108 minutes
+	-- since the last turn-in), not one quest's time.
+	if own > RT.LEARN_QUEST_MAX * 60 then return end
 	-- Turn-ins together: the time was the first's; the others add a quest each.
 	p.questS, p.quests = p.questS + own, p.quests + 1
 	Span(p, "questS", "quests", RT.LEARN_QUESTS)
@@ -2523,6 +2527,7 @@ function RT.Zones(fresh, opts)
 			if area and area > 0 and not skip[area] then
 				local z = Zone(area)
 				z.inLog, z.value = z.inLog + 1, z.value + 1
+				if Complete(id) then z.ready = (z.ready or 0) + 1 end
 				local kxp, kills = 0, 0
 				if not Complete(id) then kxp, kills = RT.KillXP(Q, id, level, true) end
 				z.xp = z.xp + RT.QuestXP(id, level, ql) + kxp
@@ -2617,11 +2622,15 @@ function RT.Zones(fresh, opts)
 	end
 	table.sort(others, Better)
 	-- The zone the player chose stays, however it ranks (or it would drop out of the list on the way).
-	-- And the next one noted (a trip's).
+	-- And the next one noted (a trip's), and a zone near with quests of your log (RT.FinishZone).
 	local noted = RT.GetNext()
+	local function Keep(z)
+		return (R.routeAim and z.area == R.routeAim) or (noted and z.area == noted.to)
+			or ((z.inLog or 0) > 0 and z.minutes and z.minutes <= RT.FINISH_MINUTES)
+	end
 	while #others > RT.WHERE_MAX do
 		local k = #others
-		while k > 1 and ((R.routeAim and others[k].area == R.routeAim) or (noted and others[k].area == noted.to)) do k = k - 1 end
+		while k > 1 and Keep(others[k]) do k = k - 1 end
 		table.remove(others, k)
 	end
 	if mine then others[#others + 1] = mine; table.sort(others, Better) end
@@ -2634,6 +2643,30 @@ end
 -- before it get you to, from where they end. The first: the zone chosen (Aim), else this one while
 -- its steps last, else the best. { legs = { zone }, xp, minutes, xph, level (by the end), here (the
 -- first is this zone) }, or nil for fewer than two. Kept while Where next's count is.
+-- A zone near (RT.FINISH_MINUTES away at most) with quests of your log, the ones to hand in first (the
+-- player, 2026-11-30: a quest just completed, its turn-in in Hillsbrad next door, and the route said
+-- "Next: Desolace"): it comes before a new zone, done here, and in a trip.
+RT.FINISH_MINUTES = 15
+function RT.FinishZone(route)
+	local best
+	for _, z in ipairs(route and route.where or {}) do
+		if not z.here and (z.inLog or 0) > 0 and z.minutes and z.minutes <= RT.FINISH_MINUTES then
+			local better = not best or (z.ready or 0) > (best.ready or 0)
+				or ((z.ready or 0) == (best.ready or 0) and (z.inLog > best.inLog or (z.inLog == best.inLog and z.minutes < best.minutes)))
+			if better then best = z end
+		end
+	end
+	return best
+end
+
+-- A leg after the first: the best of the next zones, on the continent it starts on unless one across
+-- the sea is RT.TRIP_CROSS times better (the player, 2026-11-30: Desolace, Stranglethorn, Thousand
+-- Needles: two crossings).
+RT.TRIP_CROSS = 1.3
+local function Continent(z)
+	local w = z and z.map and World(z.map, z.spot and z.spot.x or 50, z.spot and z.spot.y or 50)
+	return w and w.c
+end
 RT.TRIP_LEGS = 3
 function RT.Trip(route)
 	route = route or R.route
@@ -2651,23 +2684,36 @@ function RT.Trip(route)
 		elseif not best then best = z end
 	end
 	local isHere = false
+	local finish = RT.FinishZone(route)
 	if not first and open and mine and (mine.xp or 0) > 0 then first, isHere = mine, true end
-	first = first or best
+	first = first or finish or best
 	local trip
 	if first then
 		local legs, skip = { first }, { [here.area] = true, [first.area] = true }
 		local xp, minutes = first.xp or 0, (first.mins or 0) + (isHere and 0 or (first.minutes or 0))
+		-- Here first, then the quests of your log next door.
+		if isHere and finish and not skip[finish.area] then
+			legs[2], skip[finish.area] = finish, true
+			xp, minutes = xp + (finish.xp or 0), minutes + (finish.mins or 0) + (finish.minutes or 0)
+		end
 		local base = RT.XP_TO_LEVEL[Level()]
 		local max = tonumber((Try(UnitXPMax, "player"))) or 0
 		local scale = (base and max > 0) and max / base or 1
-		local at = first
-		for _ = 2, RT.TRIP_LEGS do
+		local at = legs[#legs]
+		for _ = #legs + 1, RT.TRIP_LEGS do
 			local lv = RT.LevelAfter(xp)
 			local start = at.here and { map = here.map, x = here.x, y = here.y, area = here.area, zone = here.zone }
 				or { map = at.map, x = at.spot and at.spot.x or 50, y = at.spot and at.spot.y or 50, area = at.area, zone = at.zone }
 			local nextList = RT.Zones(true, { at = start, level = lv, xpDone = xp, skip = skip, levelXP = (RT.XP_TO_LEVEL[lv] or base or 0) * scale })
-			local z
-			for _, c in ipairs(nextList or {}) do if not c.here and not skip[c.area] then z = c; break end end
+			local z, same
+			local cont = Continent(at.here and { map = here.map, spot = { x = here.x, y = here.y } } or at)
+			for _, c in ipairs(nextList or {}) do
+				if not c.here and not skip[c.area] then
+					z = z or c
+					if not same and cont and Continent(c) == cont then same = c end
+				end
+			end
+			if z and same and z ~= same and (z.score or 0) < (same.score or 0) * RT.TRIP_CROSS then z = same end
 			if not z then break end
 			legs[#legs + 1] = z
 			skip[z.area] = true
@@ -3856,7 +3902,10 @@ function RT.Draw()
 		local nz = RT.NextZone(route) or wl[1]
 		local planned = false
 		for _, a in ipairs((RT.Following() or {}).areas or {}) do if a == nz.area then planned = true end end
+		local fin = RT.FinishZone(route)
+		local finishing = fin and fin.area == nz.area
 		f.now:SetText("|cff19ff19Done here at your level.|r Next: |cffffd100" .. ns.Escape(nz.zone) .. "|r" .. (planned and " |cff888888(the plan)|r"
+			or (finishing and (" |cff888888(" .. ((nz.ready or 0) > 0 and ((nz.ready == 1 and "1 quest" or (nz.ready .. " quests")) .. " to hand in there") or "your quests there") .. ")|r"))
 			or (R.routeAim == nz.area and (" |cff888888" .. (R.routeAimAuto and "(heading there)" or "(your choice)") .. "|r")) or ""))
 		sub = RT.WhereText(nz)
 	elseif not cur then

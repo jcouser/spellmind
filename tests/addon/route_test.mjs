@@ -611,6 +611,37 @@ test('Where next ranks a zone worth a level or more over a nearer one of a coupl
   assert.match(vm.evaluate(`(function() for _, z in ipairs(NS.Route.Zones()) do if z.zone == "Westfall" then return NS.Route.WhereText(z) end end end)()`), /0\.8 levels/);
 });
 
+test('done here, a zone next door with quests of your log comes first: the band, the zone held, the plan (the player, 2026-11-30: a quest just completed, its turn-in next door, and "Next: Desolace")', () => {
+  const vm = newVM({ before: ZONE + MORE + `
+    NS.Route.VOLUME_WEIGHT, NS.Route.LEAVE_MINUTES = 1, 5
+    LibQuestieDB.Support.Get = function(name) if name == "QuestXP" then return { db = {
+      [710] = { 15, 3000 }, [711] = { 16, 3000 }, [712] = { 14, 4000 }, [713] = { 15, 4000 }, [714] = { 16, 4000 } } } end end
+    -- Done in Loch Modan; one in the log, complete, handed in at Ironforge (10 minutes away).
+    local Q = STUB.qdb.quests
+    Q[730] = { name = "Ironforge Errand", zone = 1537, level = 15, npc = 900, ender = 900 }
+    STUB.quests = { { title = "Dun Morogh", isHeader = true }, { title = "Ironforge Errand", questID = 730, level = 15, complete = true } }
+    for id = 700, 704 do STUB.completed[id] = true end` }).login().advance(9);
+  vm.slash('route');
+  assert.equal(vm.evaluate('NS.Route.Current() and "steps" or "none"'), 'none', 'done here');
+  const best = vm.json('(function() for _, z in ipairs(NS.R.route.where) do if not z.here then return z.zone end end end)()');
+  assert.equal(best, 'Westfall', 'Westfall ranks first');
+  assert.match(vm.evaluate('SpellmindRoute.now:GetText()'), /Next: \|cffffd100Ironforge\|r \|cff888888\(1 quest to hand in there\)/);
+  assert.equal(vm.json('NS.Route.GetNext().to'), vm.json('(function() for _, z in ipairs(NS.R.route.where) do if z.zone == "Ironforge" then return z.area end end end)()'));
+  const legs = vm.json('(function() local o = {} for _, z in ipairs(NS.R.route.trip.legs) do o[#o + 1] = z.zone end return o end)()');
+  assert.equal(legs[0], 'Ironforge', JSON.stringify(legs));
+});
+
+test('the player\'s own pace: over RT.LEARN_QUEST_MAX between turn-ins isn\'t one quest (the player, 2026-11-30: 108 minutes since the last)', () => {
+  const vm = newVM({ before: ZONE }).login().advance(9);
+  vm.run('SpellmindDB.routeUI.learn = {}');
+  vm.run('NS.Route.LearnTurnIn(701)');
+  vm.run('(function() for _, p in pairs(SpellmindDB.routeUI.learn) do p.since = 108 * 60 end end)()');
+  vm.run('NS.Route.LearnTurnIn(701)');
+  const p = vm.json('(function() for _, p in pairs(SpellmindDB.routeUI.learn) do return p end end)()');
+  assert.equal(p.quests, 1, 'the first only');
+  assert.equal(p.since, 0, 'the clock starts again');
+});
+
 test('Where next counts what a zone\'s quests open: the follow-ups after them, and quests at the level its XP takes you to (the player, 2026-11-28: Hillsbrad\'s "3 quests")', () => {
   const vm = newVM({ before: ZONE + MORE + `
     local Q = STUB.qdb.quests

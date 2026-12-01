@@ -103,6 +103,24 @@
         <select id="effort"></select>
         <label for="search">Web search</label>
         <label class="switch"><input type="checkbox" id="search"><span id="searchText">Look up game facts on the web</span></label>
+        <label for="searchWith" id="searchWithLabel" hidden>Search with</label>
+        <select id="searchWith" hidden>
+          <option value="wowhead">Wowhead (no setup)</option>
+          <option value="brave">Brave Search (your API key)</option>
+          <option value="searxng">Your own SearXNG</option>
+        </select>
+      </div>
+      <div id="searchSetup" hidden>
+        <div class="row" id="braveRow" hidden>
+          <input id="braveKey" type="password" class="grow" spellcheck="false" autocomplete="off" placeholder="Paste your Brave Search API key">
+          <button id="saveBrave">Save key</button>
+          <button id="removeBrave" class="quiet" hidden>Remove key</button>
+        </div>
+        <div class="row" id="searxRow" hidden>
+          <input id="searxngUrl" type="text" class="grow" spellcheck="false" autocomplete="off" placeholder="http://localhost:8888">
+          <button id="saveSearx">Save address</button>
+        </div>
+        <p class="note" id="searchNote"></p>
       </div>
       <p class="note" id="aiOptionsNote">The game's chat window starts from these. A pick made there holds until you change these.</p>
     </section>

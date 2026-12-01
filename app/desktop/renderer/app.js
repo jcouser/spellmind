@@ -10,6 +10,9 @@ let viewing = null; // the AI the picker shows (its setup), not necessarily the 
 
 const EFFORT_NAMES = { minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' };
 const ERRORS = {
+  bad_search_key: 'That doesn\'t look like a Brave Search API key. Copy it again from api-dashboard.search.brave.com.',
+  bad_searxng_url: 'That isn\'t an address Spellmind can use. It looks like http://localhost:8888 or https://search.example.com.',
+  bad_search_engine: 'Pick Wowhead, Brave Search or SearXNG.',
   wow_running: 'Quit World of Warcraft completely first (not just log out). New addon files only load after a full restart of WoW.',
   not_a_wow_folder: 'That folder doesn\'t look like WoW: Forever\'s. Pick the _forever_ folder (the one with Interface and WTF in it).',
   port_busy: 'The sign-in couldn\'t start: another sign-in may be open. Try again.',
@@ -211,6 +214,25 @@ function draw(s) {
   $('search').checked = !!ai.search && !!ai.hasSearch;
   $('search').disabled = !ai.hasSearch;
   $('searchText').textContent = ai.hasSearch ? 'Look up game facts on the web' : `${ai.card || 'This AI'} has no web search in Spellmind yet`;
+  // The app's own search (an AI without its own, issue #1): where it searches, and what that needs.
+  const own = !!ai.appSearch && !$('aiOptions').hidden;
+  $('searchWith').hidden = $('searchWithLabel').hidden = !own;
+  $('searchSetup').hidden = !own;
+  if (own) {
+    if (document.activeElement !== $('searchWith')) $('searchWith').value = ai.searchWith || 'wowhead';
+    const w = $('searchWith').value;
+    $('braveRow').hidden = w !== 'brave';
+    $('searxRow').hidden = w !== 'searxng';
+    $('removeBrave').hidden = !ai.braveKey;
+    $('braveKey').placeholder = ai.braveKey ? 'Key saved. Paste a new one to replace it' : 'Paste your Brave Search API key';
+    if (document.activeElement !== $('searxngUrl') && !$('searxngUrl').value) $('searxngUrl').value = ai.searxng || '';
+    const leaves = ai.local ? ' They leave this computer: only the words searched for, never your character.' : ' Only the words searched for go there, never your character.';
+    $('searchNote').textContent = {
+      wowhead: `Spellmind searches Wowhead Classic for your AI: quests, items, NPCs and spells, no account needed. WoW Forever's own quests may not be there.${leaves}`,
+      brave: `Spellmind searches the web with Brave for your AI. Brave's API needs an account with a card (about $5 of free credit a month), at api-dashboard.search.brave.com. ${ai.braveKey ? 'Your key is saved in the system\'s credential store.' : 'No key saved yet.'}${leaves}`,
+      searxng: `Spellmind searches with your own SearXNG server, at the address you give. Turn on its JSON output (search.formats: html, json in its settings.yml).${ai.searxng ? '' : ' No address saved yet.'}`,
+    }[w] || '';
+  }
 
   // WoW.
   $('wowFolder').textContent = s.wow.folder || 'Not picked yet';
@@ -352,6 +374,10 @@ $('signOut').addEventListener('click', () => act($('signOut'), () => sm.signOut(
 $('model').addEventListener('change', (e) => act(null, () => sm.setAI({ model: e.target.value }), 'Saved.'));
 $('effort').addEventListener('change', (e) => act(null, () => sm.setAI({ effort: e.target.value }), 'Saved.'));
 $('search').addEventListener('change', (e) => act(null, () => sm.setAI({ search: e.target.checked }), 'Saved.'));
+$('searchWith').addEventListener('change', (e) => act(null, () => sm.setAI({ searchWith: e.target.value }), 'Saved.'));
+$('saveBrave').addEventListener('click', () => act($('saveBrave'), () => { const key = $('braveKey').value; $('braveKey').value = ''; return sm.saveSearchKey({ key }); }, 'Brave key saved.'));
+$('removeBrave').addEventListener('click', () => act($('removeBrave'), () => sm.removeSearchKey(), 'Brave key removed.'));
+$('saveSearx').addEventListener('click', () => act($('saveSearx'), () => sm.setAI({ searxng: $('searxngUrl').value.trim() || null }), 'Saved.'));
 $('chooseWow').addEventListener('click', () => act($('chooseWow'), () => sm.chooseWow(), 'Folder saved.', { box: 'wowErr' }));
 // A first install says what's next; an update with WoW open says /reload (r.note).
 $('installAddon').addEventListener('click', () => {

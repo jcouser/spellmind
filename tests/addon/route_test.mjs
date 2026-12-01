@@ -2812,6 +2812,19 @@ test('over the sea to a zone with no crossing known past the boat: the boat, the
   assert.deepEqual(Object.values(legs), ['Take the boat to Auberdine', 'Desolace: Corporal Melkins']);
 });
 
+test('Where next on a flight: each zone timed from where it lands, as the way there is (the player, 2026-12-01: "about 1 min away" from the plane)', () => {
+  const vm = newVM({ before: ZONE + MORE + TAXI + `
+    TakeTaxiNode = function(i) end` }).login().advance(9);
+  vm.run('STUB.FireEvent("TAXIMAP_OPENED")');
+  const mins = () => vm.json('(function() for _, z in ipairs(NS.Route.Zones(true)) do if z.zone == "Westfall" then return z.minutes end end end)()');
+  const ground = mins();
+  // Off to Sentinel Hill, Westfall: Westfall is where it lands.
+  vm.run('TakeTaxiNode(2); STUB.onTaxi = true; UnitOnTaxi = function() return STUB.onTaxi end; NS.Route.NoteFlight()');
+  vm.run('STUB.player.map, STUB.player.x, STUB.player.y = 1415, 0.5, 0.11');
+  const landing = mins();
+  assert.ok(typeof ground === 'number' && typeof landing === 'number' && landing < ground, `from where it lands ${landing}, from Loch Modan ${ground}`);
+});
+
 test('a flight the route didn\'t plan: the way on from where it lands ("In flight to …"), never "Cross into Eastern Kingdoms" from the air (the player, 2026-11-29)', () => {
   const vm = newVM({ before: ZONE + PREP + TAXI + `
     TakeTaxiNode = function(i) end` }).login().advance(9);

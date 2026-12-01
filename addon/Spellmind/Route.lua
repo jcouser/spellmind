@@ -2631,6 +2631,11 @@ function RT.Zones(fresh, opts)
 	end
 	-- The time: the quests, and the way there (on foot or mounted; flight paths not yet).
 	local me = World(here.map, here.x, here.y)
+	-- On a flight: from where it lands, as the way there is (the player, 2026-12-01: in flight to
+	-- Menethil Harbor, Arathi said "about 1 min away", measured from the plane).
+	local fromPlan = { map = here.map, x = here.x, y = here.y }
+	local land = not opts and RT.Landing()
+	if land and land.x and land.y then me = { c = land.c, x = land.x, y = land.y }; fromPlan = { w = me, map = land.map } end
 	local speed = RT.Speed()
 	local others, mine = {}, nil
 	for area, z in pairs(zones) do
@@ -2659,7 +2664,7 @@ function RT.Zones(fresh, opts)
 				elseif me and there then
 					-- Over the sea: the planner's time, boats and all (the player, 2026-11-29: Desolace said
 					-- "about 12 min away by boat", a guess), else the guess.
-					local _, mins = RT.Plan({ map = here.map, x = here.x, y = here.y }, { map = map, x = z.spot.x, y = z.spot.y }, speed)
+					local _, mins = RT.Plan(fromPlan, { map = map, x = z.spot.x, y = z.spot.y }, speed)
 					travel, z.how, z.via = mins or RT.SEA_MINUTES, "boat", "a boat or the tram to another continent"
 				else travel = nil end
 			end

@@ -248,7 +248,7 @@ test('XP an hour: what you earn, over the last half hour, through a /reload; the
   assert.ok(Math.abs(after - (6000 + 13000 + 200) / 660 * 3600) < after * 0.02, String(after));
   vm.run('NS.Route.Draw()');
   const pace = vm.evaluate('SpellmindRoute.pace:GetText()').replace(/\|c[0-9a-f]{8}|\|r/g, '');
-  assert.match(pace, /^Earning ~[\d.]+k XP\/hr · level 17 in ~\d+ min · this route ~[\d.]+k? XP\/hr$/, pace);
+  assert.match(pace, /^Earning [\d.]+k XP\/hr · level 17 in about \d+ min · this route [\d.]+k? XP\/hr$/, pace);
   assert.equal(vm.evaluate('tostring(SpellmindRoute.pace.shown)'), 'true');
   // Kept per character through a /reload.
   const saved = vm.json('SpellmindDB.routeUI.pace');
@@ -316,7 +316,7 @@ test('XP an hour after a login: the last session\'s, greyed, until this one\'s i
   assert.ok(Math.abs(rate - before) < before * 0.02, `${rate} vs ${before}`);
   vm.slash('route');
   vm.run('NS.Route.Draw()');
-  assert.match(vm.evaluate('SpellmindRoute.pace:GetText()').replace(/\|c[0-9a-f]{8}|\|r/g, ''), /^Last session ~[\d.]+k XP\/hr/);
+  assert.match(vm.evaluate('SpellmindRoute.pace:GetText()').replace(/\|c[0-9a-f]{8}|\|r/g, ''), /^Last session [\d.]+k XP\/hr/);
   assert.equal(JSON.parse(vm.evaluate('NS.State.JSON.encode(NS.Advisor.Part())')).route.xpPerHour, undefined, 'not to the AI as now');
   // Five minutes of this session: its own.
   for (let k = 1; k <= 6; k++) vm.advance(60).run(`STUB.player.xp = ${7000 + 100 * k}; STUB.FireEvent("PLAYER_XP_UPDATE")`);
@@ -608,7 +608,7 @@ test('Where next ranks a zone worth a level or more over a nearer one of a coupl
   assert.ok(ifg.xph > wf.xph, `Ironforge pays more an hour: ${JSON.stringify(list)}`);
   assert.ok(wf.levels > ifg.levels, 'but Westfall is worth more of a level');
   assert.equal(list[0].zone, 'Westfall', JSON.stringify(list));
-  assert.match(vm.evaluate(`(function() for _, z in ipairs(NS.Route.Zones()) do if z.zone == "Westfall" then return NS.Route.WhereText(z) end end end)()`), /~0\.8 levels/);
+  assert.match(vm.evaluate(`(function() for _, z in ipairs(NS.Route.Zones()) do if z.zone == "Westfall" then return NS.Route.WhereText(z) end end end)()`), /0\.8 levels/);
 });
 
 test('Where next counts what a zone\'s quests open: the follow-ups after them, and quests at the level its XP takes you to (the player, 2026-11-28: Hillsbrad\'s "3 quests")', () => {
@@ -627,7 +627,7 @@ test('Where next counts what a zone\'s quests open: the follow-ups after them, a
   const west = vm.json('(function() for _, z in ipairs(NS.Route.Zones(true)) do if z.zone == "Westfall" then return { q = z.quests, after = z.after, text = NS.Route.WhereText(z) } end end end)()');
   assert.equal(west.q, 3, 'open now: the stew, the golems, the fins');
   assert.equal(west.after, 3, 'after them: both follow-ups, and the one at 17 their XP takes you to; not the one at 25');
-  assert.match(west.text.replace(/\|c[0-9a-f]{8}|\|r/g, ''), /^3 quests to pick up \(level 14–17\), \+3 after them · ~/, west.text);
+  assert.match(west.text.replace(/\|c[0-9a-f]{8}|\|r/g, ''), /^3 quests to pick up \(level 14–17\), \+3 after them · [\d.]+ levels?/, west.text);
   const zones = JSON.parse(vm.evaluate('NS.State.JSON.encode(NS.Route.ZonesPart())'));
   assert.equal(zones.find(z => z.zone === 'Westfall').opensAfter, 3, 'the AI has it too');
 });
@@ -669,7 +669,7 @@ test('Where next: the zones by quests left for this character and the time to ge
   // Three steps left here: the tracker shows Where next, each line a pin at that zone's quest givers.
   vm.slash('route');
   assert.equal(vm.evaluate('SpellmindRoute.whereLabel:GetText()'), 'Where next');
-  assert.equal(vm.evaluate('SpellmindRoute.where[2].text:GetText()'), '|cffffd100Ironforge:|r 2 quests to pick up (level 15–16) · ~0.2 levels · |cff19ff19~5.9k XP/hr|r · about 10 min away');
+  assert.equal(vm.evaluate('SpellmindRoute.where[2].text:GetText()'), '|cffffd100Ironforge:|r 2 quests to pick up (level 15–16) · 0.2 levels · |cff19ff195.9k XP/hr|r · about 10 min away');
   // A click on a zone: the arrow points the way there (steps still left here), marked; again: back.
   // (The steps here wait: the band says where you're going, and the first line is "Quest here instead".)
   vm.run('SpellmindRoute.where[3].scripts.OnClick(SpellmindRoute.where[3]); NS.Route.ArrowUpdate()');
@@ -677,7 +677,7 @@ test('Where next: the zones by quests left for this character and the time to ge
   assert.match(vm.evaluate('SpellmindRoute.now:GetText()'), /On the way to.*Westfall/);
   // With both zones' XP an hour, to choose by (the player, 2026-11-29: not a "Stay in" line while questing here).
   assert.match(vm.evaluate('SpellmindRoute.where[1].text:GetText()').replace(/\|c[0-9a-f]{8}|\|r/g, ''),
-    /^Quest here instead: Loch Modan, \d+ steps? · ~[\d.]+k XP\/hr here \(~[\d.]+k there\)$/);
+    /^Quest here instead: Loch Modan, \d+ steps? · [\d.]+k XP\/hr here \([\d.]+k there\)$/);
   assert.equal(vm.evaluate('tostring(STUB.waypoints[1])'), 'nil', 'no pin');
   vm.run('SpellmindRoute.where[1].scripts.OnClick(SpellmindRoute.where[1]); NS.Route.ArrowUpdate()');
   assert.match(vm.evaluate('SpellmindArrow.text:GetText()'), /Kobold Candles/, 'back to the steps');
@@ -691,7 +691,7 @@ test('Where next: done here, the band names the next zone and Go pins it', () =>
   vm.run('STUB.quests = {}; for id = 700, 704 do STUB.completed[id] = true end');
   vm.slash('route');
   assert.match(vm.evaluate('SpellmindRoute.now:GetText()'), /Done here at your level.*Next: .*Ironforge/);
-  assert.match(vm.evaluate('SpellmindRoute.nowSub:GetText()'), /2 quests to pick up \(level 15–16\) · ~0\.2 levels · \|cff19ff19~5\.9k XP\/hr\|r · about 10 min away/);
+  assert.match(vm.evaluate('SpellmindRoute.nowSub:GetText()'), /2 quests to pick up \(level 15–16\) · 0\.2 levels · \|cff19ff195\.9k XP\/hr\|r · about 10 min away/);
   assert.equal(vm.evaluate('SpellmindRoute.whereLabel:GetText()'), 'Or');
   assert.match(vm.evaluate('SpellmindRoute.where[1].text:GetText()'), /Westfall/);
   vm.run('NS.Route.ArrowUpdate()');
@@ -782,7 +782,7 @@ test('travel by a flight path the character knows (the player, 2026-11-19): West
   assert.deepEqual([zones[1].minutesAway, zones[1].via], [5, 'fly Thelsamar to Sentinel Hill']);
   assert.equal(zones[2].via, undefined, 'Ironforge on foot');
   vm.slash('route');
-  assert.equal(vm.evaluate('SpellmindRoute.where[2].text:GetText()'), '|cffffd100Westfall:|r 3 quests to pick up (level 14–16) · ~0.2 levels · |cff19ff19~7.9k XP/hr|r · about 5 min away by flight');
+  assert.equal(vm.evaluate('SpellmindRoute.where[2].text:GetText()'), '|cffffd100Westfall:|r 3 quests to pick up (level 14–16) · 0.2 levels · |cff19ff197.9k XP/hr|r · about 5 min away by flight');
 });
 
 test('the flight map\'s spots are trusted only when the one you stand at comes out where you stand', () => {
@@ -2004,7 +2004,7 @@ test('Fastest leveling: a zone much faster than here is said first in Where next
   const f = vm.json('NS.Route.Faster(NS.R.route)');
   assert.ok(f && f.faster, 'faster somewhere');
   const line = vm.evaluate('SpellmindRoute.where[1].text:GetText()').replace(/\|c[0-9a-f]{8}|\|r/g, '');
-  assert.match(line, new RegExp(`^Faster in ${f.to.zone}: ~[\\d.]+k? XP/hr \\(~[\\d.]+k? here\\) · `), line);
+  assert.match(line, new RegExp(`^Faster in ${f.to.zone}: [\\d.]+k? XP/hr \\([\\d.]+k? here\\) · `), line);
   vm.run('SpellmindRoute.where[1]:GetScript("OnClick")(SpellmindRoute.where[1])');
   assert.equal(vm.evaluate('tostring(NS.R.routeAim)'), String(f.to.area), 'the click goes there');
   // All quests: no nudge.
@@ -2060,7 +2060,7 @@ test('a trip (the player, 2026-11-29: "finish Duskwood, then Desolace"): zones i
   assert.equal(trip.here, true);
   assert.ok(trip.legs.length >= 2 && new Set(trip.legs).size === trip.legs.length, JSON.stringify(trip));
   const line = vm.evaluate('SpellmindRoute.where[1].text:GetText()').replace(/\|c[0-9a-f]{8}|\|r/g, '');
-  assert.match(line, /^Plan: Loch Modan \(finish here, ~[\d.]+ levels?\) » \w+ \(~[\d.]+ levels?\)/, line);
+  assert.match(line, /^Plan: Loch Modan \(finish here, [\d.]+ levels?\) » \w+ \([\d.]+ levels?\)/, line);
   const part = JSON.parse(vm.evaluate('NS.State.JSON.encode(NS.Advisor.Part())'));
   assert.equal(part.route.plan.length, trip.legs.length);
   // Followed: nothing to aim at yet (the steps here first); the line says it's followed.

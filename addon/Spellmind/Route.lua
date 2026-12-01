@@ -1816,12 +1816,12 @@ function RT.LevelAfter(xp)
 	return l
 end
 
--- "~12.4k XP/hr", "~950 XP/hr".
+-- "12.4k XP/hr", "950 XP/hr" (no "~": the game's font draws it high, the player, 2026-11-30).
 function RT.PerHour(n)
 	n = tonumber(n)
 	if not n or n <= 0 then return nil end
-	if n >= 1000 then return (string.format("~%.1fk XP/hr", n / 1000):gsub("%.0k", "k")) end
-	return "~" .. math.floor(n / 10 + 0.5) * 10 .. " XP/hr"
+	if n >= 1000 then return (string.format("%.1fk XP/hr", n / 1000):gsub("%.0k", "k")) end
+	return math.floor(n / 10 + 0.5) * 10 .. " XP/hr"
 end
 -- "1,450 XP"
 function RT.XPText(n)
@@ -1846,7 +1846,7 @@ function RT.PaceText(route)
 		bits[#bits + 1] = "|cff888888Last session " .. RT.PerHour(rate) .. "|r"
 	elseif rate and rate > 0 then
 		bits[#bits + 1] = "|cff19ff19Earning " .. RT.PerHour(rate) .. "|r"
-		if toLevel and toLevel < 600 then bits[#bits + 1] = "level " .. (Level() + 1) .. " in ~" .. Minutes(toLevel) end
+		if toLevel and toLevel < 600 then bits[#bits + 1] = "level " .. (Level() + 1) .. " in about " .. Minutes(toLevel) end
 	end
 	local est = RT.RoutePace(route)
 	if est then bits[#bits + 1] = (#bits > 0 and "this route " or "This route ") .. RT.PerHour(est) end
@@ -2711,10 +2711,10 @@ function RT.StartTrip(trip)
 	if first.here then RT.SetAim(nil) else RT.SetAim(first.area, R.route and R.route.area) end
 	RT.Refresh()
 end
--- "~0.3 levels", "~1 level"
+-- "0.3 levels", "1 level"
 function RT.LevelsText(n)
-	if n >= 0.95 and n < 1.05 then return "~1 level" end
-	return string.format("~%.1f levels", n)
+	if n >= 0.95 and n < 1.05 then return "1 level" end
+	return string.format("%.1f levels", n)
 end
 -- "Hillsbrad Foothills (finish here, ~0.4 levels) » Duskwood (~0.8 levels) » Desolace (~1.1 levels)"
 function RT.TripText(trip)
@@ -2774,7 +2774,7 @@ function RT.WhereText(z)
 		or (z.how == "boat" and " away by boat") or " away"
 	local ph = RT.PerHour(z.xph)
 	-- What it's worth: "~1.3 levels" (the player, 2026-11-29: a level or two in a zone).
-	local lv = z.levels and z.levels >= 0.05 and (" · ~" .. string.format("%.1f", z.levels) .. (z.levels >= 0.95 and z.levels < 1.05 and " level" or " levels")) or ""
+	local lv = z.levels and z.levels >= 0.05 and (" · " .. RT.LevelsText(z.levels)) or ""
 	return table.concat(bits, ", ") .. lv .. (ph and (" · |cff19ff19" .. ph .. "|r") or "") .. (z.minutes and (" · about " .. z.minutes .. " min" .. how) or "")
 end
 

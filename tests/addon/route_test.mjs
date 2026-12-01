@@ -651,6 +651,7 @@ test('Where next ranks a zone worth a level or more over a nearer one of a coupl
 test('done here, a zone next door with quests of your log comes first: the band, the zone held, the plan (the player, 2026-11-30: a quest just completed, its turn-in next door, and "Next: Desolace")', () => {
   const vm = newVM({ before: ZONE + MORE + `
     NS.Route.VOLUME_WEIGHT, NS.Route.LEAVE_MINUTES = 1, 5
+    NS.Route.FINISH_MINUTES = 10 -- Ironforge counted as next door here (the default's 5: the test after)
     LibQuestieDB.Support.Get = function(name) if name == "QuestXP" then return { db = {
       [710] = { 15, 3000 }, [711] = { 16, 3000 }, [712] = { 14, 4000 }, [713] = { 15, 4000 }, [714] = { 16, 4000 } } } end end
     -- Done in Loch Modan; one in the log, complete, handed in at Ironforge (10 minutes away).
@@ -666,6 +667,21 @@ test('done here, a zone next door with quests of your log comes first: the band,
   assert.equal(vm.json('NS.Route.GetNext().to'), vm.json('(function() for _, z in ipairs(NS.R.route.where) do if z.zone == "Ironforge" then return z.area end end end)()'));
   const legs = vm.json('(function() local o = {} for _, z in ipairs(NS.R.route.trip.legs) do o[#o + 1] = z.zone end return o end)()');
   assert.equal(legs[0], 'Ironforge', JSON.stringify(legs));
+});
+
+test('a turn-in farther than RT.FINISH_MINUTES doesn\'t jump ahead of a better zone: it\'s ranked like any (the player, 2026-12-01: "it sent me to another zone by flight for 1 quest?")', () => {
+  const vm = newVM({ before: ZONE + MORE + `
+    NS.Route.VOLUME_WEIGHT, NS.Route.LEAVE_MINUTES = 1, 5
+    LibQuestieDB.Support.Get = function(name) if name == "QuestXP" then return { db = {
+      [710] = { 15, 3000 }, [711] = { 16, 3000 }, [712] = { 14, 4000 }, [713] = { 15, 4000 }, [714] = { 16, 4000 } } } end end
+    local Q = STUB.qdb.quests
+    Q[730] = { name = "Ironforge Errand", zone = 1537, level = 15, npc = 900, ender = 900 }
+    STUB.quests = { { title = "Dun Morogh", isHeader = true }, { title = "Ironforge Errand", questID = 730, level = 15, complete = true } }
+    for id = 700, 704 do STUB.completed[id] = true end` }).login().advance(9);
+  vm.slash('route');
+  assert.equal(vm.json('NS.Route.FINISH_MINUTES'), 5);
+  assert.equal(vm.evaluate('tostring(NS.Route.FinishZone(NS.R.route))'), 'nil', 'Ironforge is 10 minutes away');
+  assert.match(vm.evaluate('SpellmindRoute.now:GetText()'), /Next: \|cffffd100Westfall\|r/);
 });
 
 test('the player\'s own pace: the median of the recent ones, so a slow hunt doesn\'t make every kill slow (the player, 2026-11-30: "hunting a specific lion"); turn-ins together share their time', () => {

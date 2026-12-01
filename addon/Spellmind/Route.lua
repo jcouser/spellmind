@@ -2725,7 +2725,7 @@ end
 -- A zone near (RT.FINISH_MINUTES away at most) with quests of your log, the ones to hand in first (the
 -- player, 2026-11-30: a quest just completed, its turn-in in Hillsbrad next door, and the route said
 -- "Next: Desolace"): it comes before a new zone, done here, and in a trip.
-RT.FINISH_MINUTES = 15
+RT.FINISH_MINUTES = 5 -- a short walk or ride (the player, 2026-12-01: 15 had them fly to Arathi for one turn-in)
 function RT.FinishZone(route)
 	local best
 	for _, z in ipairs(route and route.where or {}) do

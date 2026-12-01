@@ -6296,6 +6296,17 @@ function RT.Snapshot(whyLines, n)
 	end
 	for q in pairs(route.low or {}) do snap.low[#snap.low + 1] = q end
 	snap.notHere = RT.NotHere(route)
+	-- Where each one's objectives and giver are (tools/route-check.mjs: a quest left off whose mobs are
+	-- where the route goes anyway, the player, 2026-12-01: "numerous quests in the same area without
+	-- back and forth"). Not for one never for this character.
+	for _, e in ipairs(snap.notHere) do
+		if Q and not e.why:find("^not for this") and e.why ~= "given by the other faction" then
+			local c = RT.Area(RT.ObjectiveSpots(Q, e.id, route.area))
+			if c then e.at = { math.floor(c.x * 10 + 0.5) / 10, math.floor(c.y * 10 + 0.5) / 10 } end
+			local _, _, spot = DG().Giver(Q, e.id)
+			if spot and spot.zone == route.area then e.giver = { spot.x, spot.y } end
+		end
+	end
 	return snap
 end
 

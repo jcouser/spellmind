@@ -325,6 +325,13 @@ test('XP an hour after a login: the last session\'s, greyed, until this one\'s i
   assert.ok(now[0] < 10000, String(now[0]));
 });
 
+test("standing at the giver, a quest ready to hand in is done now, not joined to the other quest's turn-in that waits for its objectives (the player, 2026-11-30: hearthed to Southshore)", () => {
+  const vm = newVM({ before: ZONE + "STUB.player.x, STUB.player.y = 0.50, 0.52" }).login().advance(9);
+  const ks = keys(vm);
+  assert.equal(ks[0], "turnin:701", ks.join(" | "));
+  assert.ok(ks.indexOf("do:700") < ks.indexOf("turnin:700"), ks.join(" | "));
+});
+
 test('the order: 2-opt keeps a rule even where breaking it would be shorter', () => {
   const vm = session();
   // Two stops on a line: the turn-in nearer than the objective. Shorter would be turn-in first; the rule says no.

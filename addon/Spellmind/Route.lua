@@ -1434,10 +1434,19 @@ function RT.Build()
 	-- turn in at one giver, its objectives elsewhere: two visits, not one).
 	local rules = RT.Rules(keep, chains)
 	local stops, stopOf = {}, {}
+	-- Where you stand, a quest ready to hand in isn't joined to a stop that waits (a turn-in still to be
+	-- earned): it's done now, not after the other's objectives (the player, 2026-11-30: hearthed to
+	-- Southshore beside it, and it was step 2, after the shore). Away from it, one stop is one visit.
+	local standing = { x = here.x, y = here.y }
+	local function Ready(st)
+		if RT.Yards(st, standing, here) > RT.GROUP_YARDS then return false end
+		for _, g in ipairs(st.goals) do if g.kind == "turnin" and Complete(g.q) then return true end end
+	end
+	local function Waits(st) for _, g in ipairs(st.goals) do if g.kind == "turnin" and not Complete(g.q) then return true end end end
 	for _, s in ipairs(keep) do
 		local joined
 		for _, t in ipairs(stops) do
-			if RT.Yards(s, t, here) <= RT.GROUP_YARDS then
+			if RT.Yards(s, t, here) <= RT.GROUP_YARDS and not ((Ready(s) and Waits(t)) or (Waits(s) and Ready(t))) then
 				for _, g in ipairs(s.goals) do stopOf[RT.GoalKey(g)] = t end
 				if RT.Orderable(stops, rules, stopOf) then joined = t; break end
 			end

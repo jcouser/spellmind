@@ -1272,9 +1272,10 @@ function RT.Build()
 				local away = false
 				for _, st in ipairs(steps) do
 					if st.spot then Place("do", id, title, st.spot, nil, st.extra)
-					else
+					elseif not RT.ItemHad(id, st.item) then
+						-- Only what's still to get (the player, 2026-11-30: "No known spot" for an item in the bags).
 						Elsewhere(st.zone and AreaName(st.zone), "do", id, title, nil, st.extra)
-						if not RT.ItemHad(id, st.item) then away = true end
+						away = true
 					end
 				end
 				doHere = not away
@@ -3862,7 +3863,19 @@ function RT.AwayLines(route)
 		lines[#lines + 1] = "|cffffd100" .. ns.Escape(z.zone) .. ":|r " .. RT.GoalText(z.goals[1]) .. (more > 0 and (" |cff888888(and " .. more .. " more there)|r") or "")
 	end
 	if #zones > 3 then lines[#lines + 1] = "|cff888888and " .. (#zones - 3) .. " more zones|r" end
-	if #unplaced > 0 then lines[#lines + 1] = "|cff888888No known spot:|r " .. Names(unplaced, 2) end
+	-- An item nothing sells or drops (the player, 2026-11-30: Hillman's Cloak, made by leatherworkers):
+	-- what it is, and that you can make it, from the recipes your professions' windows showed.
+	local plain, made = {}, {}
+	for _, g in ipairs(unplaced) do
+		if g.none and g.buy then made[#made + 1] = g else plain[#plain + 1] = g end
+	end
+	if #plain > 0 then lines[#lines + 1] = "|cff888888No known spot:|r " .. Names(plain, 2) end
+	for i, g in ipairs(made) do
+		if i > 2 then break end
+		local prof = ns.Professions and ns.Professions.Maker and ns.Professions.Maker(g.buy)
+		lines[#lines + 1] = "|cffffd100" .. ns.Escape(g.title) .. ":|r get " .. ns.Escape(g.buy) .. " |cff888888("
+			.. (prof and ("you can make it: " .. ns.Escape(prof)) or "nobody sells or drops it: a crafter or the Auction House") .. ")|r"
+	end
 	-- Quests an item starts, the item dropped where the map can't show: "Lost Relic Carry starts from
 	-- Titan Relic (Relic Guardian drops it, in Excavation Site: Wetlands)".
 	for i, s in ipairs(route.starts or {}) do

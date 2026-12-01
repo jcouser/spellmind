@@ -421,6 +421,28 @@ const TUBE = `
   LibQuestieDB.Item = { name = function(id) return items[id] and items[id].name end, vendors = function(id) return items[id] and items[id].vendors end,
     npcDrops = function() return nil end, objectDrops = function() return nil end }`;
 
+test('an item nothing sells or drops (the player, 2026-11-30: Hillman\'s Cloak): said under Elsewhere as what to get, made by you when you know the recipe; one in the bags isn\'t', () => {
+  const vm = session();
+  vm.run(`
+    table.insert(STUB.quests, { title = "Bartolo's Yeti Fur Cloak", questID = 706, level = 15 })
+    STUB.objectives[706] = { { text = "Yeti Fur: 0/2", numFulfilled = 0, numRequired = 2 }, { text = "Hillman's Cloak: 0/1", numFulfilled = 0, numRequired = 1 } }
+    local Q = STUB.qdb.quests
+    Q[706] = { name = "Bartolo's Yeti Fur Cloak", zone = 38, level = 15, obj = { {}, {}, { { 901 }, { 902 } } }, ender = 801 }
+    local items = { [901] = { name = "Yeti Fur", drops = { 800 } }, [902] = { name = "Hillman's Cloak" } }
+    LibQuestieDB.Item = { name = function(id) return items[id] and items[id].name end, vendors = function() return nil end,
+      npcDrops = function(id) return items[id] and items[id].drops end, objectDrops = function() return nil end }`);
+  vm.slash('route');
+  const away = () => [].concat(Object.values(vm.json('NS.Route.AwayLines(NS.R.route)') || {})).join('\n').replace(/\|c[0-9a-f]{8}|\|r/g, '');
+  assert.match(away(), /Bartolo's Yeti Fur Cloak: get Hillman's Cloak \(nobody sells or drops it: a crafter or the Auction House\)/);
+  assert.doesNotMatch(away(), /No known spot/);
+  // A leatherworker who knows it.
+  vm.run(`SpellmindDB.crafts = { [NS.State.Key()] = { Leatherworking = { recipes = { { id = 1, name = "Hillman's Cloak" } } } } }`);
+  assert.match(away(), /get Hillman's Cloak \(you can make it: Leatherworking\)/);
+  // In the bags: nothing to say.
+  vm.run('STUB.objectives[706][2].numFulfilled = 1; STUB.objectives[706][2].text = "Hillman\'s Cloak: 1/1"; STUB.FireEvent("QUEST_LOG_UPDATE"); NS.Route.Build()');
+  assert.doesNotMatch(away(), /Hillman's Cloak/);
+});
+
 test('an item nothing here drops (the player, 2026-11-19: a Bronze Tube): no turn-in step before it; where it\'s sold, under Elsewhere', () => {
   const vm = session();
   vm.run(TUBE);

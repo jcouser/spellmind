@@ -128,6 +128,18 @@ function PR.AllRead(names)
 end
 
 -- The recipes of the character's that use an item: { { prof, name, learned } }, learned ones first.
+-- The profession whose learned recipe makes an item, by its name (a recipe is named for what it
+-- makes: "Hillman's Cloak"), or nil.
+function PR.Maker(name)
+	if type(name) ~= "string" or name == "" then return nil end
+	for prof, p in pairs(Crafts()) do
+		for _, r in ipairs(type(p) == "table" and type(p.recipes) == "table" and p.recipes or {}) do
+			if type(r) == "table" and r.name == name then return prof end
+		end
+	end
+	return nil
+end
+
 function PR.Uses(itemID)
 	local list = Store()[tonumber(itemID) or -1]
 	if type(list) ~= "table" then return {} end

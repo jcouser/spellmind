@@ -836,6 +836,26 @@ test('done here, the zone suggested next is locked in once you leave, as if chos
   assert.equal(vm.evaluate('tostring(NS.R.routeAim)'), 'nil');
 });
 
+test('following a plan, a step into a zone not in it heads back to the plan\'s zone, "(the plan)" (the player, 2026-12-01: in Stranglethorn, back over the line, the route planned Duskwood)', () => {
+  const vm = newVM({ before: ZONE + MORE + 'NS.Route.TRIP_LEGS = 2' }).login().advance(9);
+  vm.slash('route');
+  const legs = vm.json('(function() local o = {} for _, z in ipairs(NS.R.route.trip.legs) do o[#o + 1] = z.zone end return o end)()');
+  assert.deepEqual(legs.length, 2);
+  assert.equal(legs[0], 'Loch Modan');
+  vm.run('NS.Route.StartTrip(NS.R.route.trip); NS.Route.Build()');
+  assert.equal(vm.json('NS.Route.Following().at'), 1, 'in its first zone: noted');
+  // Over the line into the zone that isn't in the plan.
+  const out = legs[1] === 'Westfall' ? [1455, 'Ironforge'] : [1436, 'Westfall'];
+  vm.run(`STUB.player.map, STUB.player.zone = ${out[0]}, "${out[1]}"; NS.Route.Build(); NS.Route.Draw()`);
+  vm.run('NS.Route.Draw()');
+  assert.equal(vm.evaluate('tostring(NS.R.routeAimAuto)'), 'true');
+  assert.match(vm.evaluate('SpellmindRoute.now:GetText()').replace(/\|c[0-9a-f]{8}|\|r/g, ''), /On the way to Loch Modan \(the plan\)/);
+  // Back in: the route plans it again.
+  vm.run('STUB.player.map, STUB.player.zone = 1432, "Loch Modan"; NS.Route.Build()');
+  assert.equal(vm.evaluate('tostring(NS.R.routeAim)'), 'nil');
+  assert.equal(vm.evaluate('NS.R.route.zone'), 'Loch Modan');
+});
+
 test('the zone chosen is kept through a /reload, for that character only', () => {
   const vm = newVM({ before: ZONE + MORE }).login().advance(9);
   vm.slash('route');

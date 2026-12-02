@@ -1146,6 +1146,17 @@ function RT.Build()
 		RT.SetNext(nil)
 		if here.area ~= nxt.to then RT.SetAim(nxt.to, nxt.from, true) end
 	end
+	-- Following a plan: in one of its zones, that's noted (its "at"); stepped out into a zone that isn't
+	-- one of them, the zone it was at is where you're going, as if chosen (the player, 2026-12-01: in
+	-- Stranglethorn, a few steps back into Duskwood and the route planned Duskwood). Quest here instead
+	-- ends the plan.
+	local trip = RT.Following()
+	if trip and not R.routeAim and not RT.GetNext() then
+		local k
+		for i, a in ipairs(trip.areas) do if a == here.area then k = i end end
+		if k then trip.at = k
+		elseif tonumber(trip.at) and trip.areas[trip.at] then RT.SetAim(trip.areas[trip.at], nil, true) end
+	end
 	local Q = L()
 	route.db = Q ~= nil
 	local level = Level()
@@ -4019,7 +4030,9 @@ function RT.Draw()
 	elseif route.nowhere then
 		f.now:SetText("|cff888888No map position here (an instance or a loading screen): the route waits until you're outside.|r")
 	elseif going then
-		f.now:SetText("|cff19ff19On the way to|r |cffffd100" .. ns.Escape(going.zone) .. "|r |cff888888" .. (R.routeAimAuto and "(heading there)" or "(your choice)") .. "|r")
+		local inPlan = false
+		for _, a in ipairs((RT.Following() or {}).areas or {}) do if a == going.area then inPlan = true end end
+		f.now:SetText("|cff19ff19On the way to|r |cffffd100" .. ns.Escape(going.zone) .. "|r |cff888888" .. (inPlan and "(the plan)" or R.routeAimAuto and "(heading there)" or "(your choice)") .. "|r")
 		sub = RT.WhereText(going)
 	elseif not cur and wl[1] then
 		-- The zone the player chose, else the best (the player, 2026-11-19: Wetlands chosen, the band still

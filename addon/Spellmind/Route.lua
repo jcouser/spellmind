@@ -1490,10 +1490,16 @@ function RT.Build()
 		for _, g in ipairs(st.goals) do if g.kind == "turnin" and Complete(g.q) then return true end end
 	end
 	local function Waits(st) for _, g in ipairs(st.goals) do if g.kind == "turnin" and not Complete(g.q) then return true end end end
+	-- A kill or collect objective over an area is a step of its own, never joined to pick ups and
+	-- turn-ins at someone (the player, 2026-12-01: Nesingwary's camp was one step of eight: pick ups, ten
+	-- tigers to kill, the turn-in and the next pick up).
+	local function Roams(st) for _, g in ipairs(st.goals) do if g.kind == "do" and g.rx then return true end end end
+	local function AtSomeone(st) for _, g in ipairs(st.goals) do if g.kind == "pickup" or g.kind == "turnin" then return true end end end
 	for _, s in ipairs(keep) do
 		local joined
 		for _, t in ipairs(stops) do
-			if RT.Yards(s, t, here) <= RT.GROUP_YARDS and not ((Ready(s) and Waits(t)) or (Waits(s) and Ready(t))) then
+			if RT.Yards(s, t, here) <= RT.GROUP_YARDS and not ((Ready(s) and Waits(t)) or (Waits(s) and Ready(t)))
+				and not ((Roams(s) and AtSomeone(t)) or (AtSomeone(s) and Roams(t))) then
 				for _, g in ipairs(s.goals) do stopOf[RT.GoalKey(g)] = t end
 				if RT.Orderable(stops, rules, stopOf) then joined = t; break end
 			end

@@ -40,8 +40,8 @@ const keys = vm => JSON.parse(vm.evaluate(`NS.State.JSON.encode((function()
 
 test('the route: the log\'s quests and the zone\'s pickup, close goals as one stop, in an order that keeps the rules and is short', () => {
   const vm = session();
-  assert.deepEqual(keys(vm), ['do:700', 'turnin:700,turnin:701', 'pickup:702,do:702,turnin:702,pickup:703,turnin:703'],
-    'the rats first (the nearest step that can be done), then both turn-ins at Kadrell, then Ironband\'s quest at his camp, and its follow-up from him after the turn-in');
+  assert.deepEqual(keys(vm), ['do:700', 'turnin:700,turnin:701', 'pickup:702', 'do:702', 'turnin:702,pickup:703,turnin:703'],
+    'the rats first (the nearest step that can be done), then both turn-ins at Kadrell, then Ironband\'s quest at his camp: picked up, its troggs a step of their own (the player, 2026-12-01), then the turn-in and its follow-up from him');
   const later = JSON.parse(vm.evaluate('NS.State.JSON.encode(NS.Route.Build().stops)'));
   assert.ok(!JSON.stringify(later).includes('"q":704'), 'a quest far below the level isn\'t a step');
   assert.equal(vm.evaluate('NS.Route.Here().zone'), 'Loch Modan');
@@ -364,13 +364,13 @@ test('steps advance by the game\'s state: objectives full, a turn-in, a pick up;
   assert.equal(cur(), 'turnin:700,turnin:701', 'on to the turn-ins, without a rebuild');
   // Both turned in.
   vm.run('table.remove(STUB.quests, 3); table.remove(STUB.quests, 2); STUB.completed[700] = true; STUB.completed[701] = true');
-  assert.equal(cur(), 'pickup:702,do:702,turnin:702,pickup:703,turnin:703');
-  // Picked up: that goal is done, the stop isn't yet.
+  assert.equal(cur(), 'pickup:702');
+  // Picked up: on to its troggs, a step of their own.
   vm.run('table.insert(STUB.quests, { title = "Ironband\'s Excavation", questID = 702, level = 15 })');
   assert.equal(vm.evaluate('tostring(NS.Route.GoalDone({ kind = "pickup", q = 702 }))'), 'true');
-  assert.equal(cur(), 'pickup:702,do:702,turnin:702,pickup:703,turnin:703');
+  assert.equal(cur(), 'do:702');
   // A rebuild now leaves out what's done.
-  assert.deepEqual(keys(vm), ['do:702,turnin:702,pickup:703,turnin:703'], 'and the follow-up after it');
+  assert.deepEqual(keys(vm), ['do:702', 'turnin:702,pickup:703,turnin:703'], 'and the follow-up after it');
 });
 
 test('Skip moves past a step, Back brings it back; a rebuild keeps the skip', () => {
@@ -388,7 +388,7 @@ test('/sm route: the tracker with the zone, the step, its goals, Go, Up next; Go
   vm.slash('route');
   assert.equal(vm.evaluate('tostring(SpellmindRoute.shown)'), 'true');
   assert.equal(vm.evaluate('SpellmindRoute.title:GetText()'), 'Route · Loch Modan');
-  assert.equal(vm.evaluate('SpellmindRoute.step:GetText()'), '3 steps left');
+  assert.equal(vm.evaluate('SpellmindRoute.step:GetText()'), '5 steps left');
   assert.match(vm.evaluate('SpellmindRoute.now:GetText()'), /^Kobold Candles: 0\/8 Tunnel Rat$/);
   assert.equal(vm.evaluate('SpellmindRoute.next[1]:GetText()').replace(/^\|cffb48cff\d+\.\|r /, ''), 'Turn in 2 quests to Mountaineer Kadrell |cff888888· 2,090 XP|r', 'two turn-ins to one NPC: one line');
   assert.match(vm.evaluate('SpellmindRoute.next[2]:GetText()'), /^\|cffb48cff\d+\.\|r Pick up \|cffffff00\[15\]\|r Ironband's Excavation/, 'its level, in the game\'s colour');
@@ -1037,7 +1037,7 @@ test('the follow-up after a turn-in is its own line in the stop, not counted wit
   const gs = JSON.parse(vm.evaluate(`NS.State.JSON.encode((function()
     for _, s in ipairs(NS.R.route.stops) do if s.key:find("pickup:703") then
       local o = {} for _, g in ipairs(NS.Route.Groups(s)) do o[#o + 1] = g.kind .. ":" .. g.goals[1].q .. "x" .. #g.goals end return o end end end)())`));
-  assert.deepEqual(gs, ['pickup:702x1', 'do:702x1', 'turnin:702x1', 'pickup:703x1', 'turnin:703x1'], 'five lines, in order');
+  assert.deepEqual(gs, ['turnin:702x1', 'pickup:703x1', 'turnin:703x1'], 'three lines, in order (its pick up and troggs are steps before it)');
 });
 
 test('levels: a quest in the log to +3 is done on the route; +4 and up wait for the level; in a group, two more', () => {
@@ -1117,7 +1117,7 @@ test('the world map: each step still to do numbered at its spot, its objective\'
   vm.run(MAP);
   vm.slash('route');
   const M = 'NS.Route.marks';
-  assert.equal(vm.num(`${M}.shown`), 3, 'three steps, three dots');
+  assert.equal(vm.num(`${M}.shown`), 5, 'five steps, five dots');
   assert.equal(vm.evaluate(`${M}.dots[1].num:GetText()`), '1');
   // The rats' area (around 20.2, 20.5): at least 2.5% each way, so 50 x 33 on the canvas.
   const a = vm.json(`(function() local t = ${M}.areas[1]; local _, _, _, x, y = t:GetPoint(); return { x = x, y = y, w = t.width, h = t.height, shown = t.shown } end)()`);
@@ -1128,14 +1128,14 @@ test('the world map: each step still to do numbered at its spot, its objective\'
   assert.equal(vm.evaluate(`tostring(${M}.dots[2].scripts.OnClick)`), 'nil', 'hover only: no pin');
   // The rats done: their dot and area go; the numbers stay the tracker's.
   vm.run('STUB.objectives[700][1].numFulfilled = 8; STUB.quests[2].complete = true; STUB.FireEvent("QUEST_LOG_UPDATE")');
-  assert.equal(vm.num(`${M}.shown`), 2);
+  assert.equal(vm.num(`${M}.shown`), 4);
   assert.equal(vm.evaluate(`${M}.dots[1].num:GetText()`), '2');
-  assert.equal(vm.evaluate('SpellmindRoute.step:GetText()'), '2 steps left');
+  assert.equal(vm.evaluate('SpellmindRoute.step:GetText()'), '4 steps left');
   // Another map shown: none; the tracker closed: none.
   vm.run('STUB.mapShown = 1436; NS.Route.DrawMap()');
   assert.equal(vm.num(`${M}.shown`), 0);
   vm.run('STUB.mapShown = 1432; NS.Route.DrawMap()');
-  assert.equal(vm.num(`${M}.shown`), 2);
+  assert.equal(vm.num(`${M}.shown`), 4);
   vm.slash('route');
   assert.equal(vm.num(`${M}.shown`), 0, 'closed with the tracker');
   assert.equal(vm.evaluate(`tostring(${M}.dots[1].shown)`), 'false');
@@ -1205,7 +1205,7 @@ test('the Route tab (the player, 2026-11-19: the route is a core feature, not a 
   const first = drawn()[rowOf('1.|r ') - 1];
   assert.match(first.text, /Kobold Candles/);
   assert.match(first.right, /now/);
-  assert.match(drawn()[rowOf('Quest route') - 1].sub, /3 steps left · Loch Modan/);
+  assert.match(drawn()[rowOf('Quest route') - 1].sub, /5 steps left · Loch Modan/);
   // Skip the first from here: the tracker moves on; Unskip brings it back.
   click(rowOf('1.|r '));
   assert.equal(vm.evaluate('NS.Route.Current().key'), 'turnin:700,turnin:701');
@@ -1237,9 +1237,10 @@ test('the AI gets the route (advisor.route): the steps in words, without live co
   vm.slash('route');
   const part = JSON.parse(vm.evaluate('NS.State.JSON.encode(NS.Advisor.Part())'));
   assert.equal(part.route.zone, 'Loch Modan');
-  assert.deepEqual([part.route.step, part.route.of], [1, 3]);
+  assert.deepEqual([part.route.step, part.route.of], [1, 5]);
   assert.deepEqual(part.route.steps, ['1. do Kobold Candles (at 20, 21)', '2. turn in Kobold Candles, Mountaineer\'s Report to Mountaineer Kadrell (at 50, 52)',
-    '3. pick up Ironband\'s Excavation (level 15) from Prospector Ironband; do Ironband\'s Excavation; turn in Ironband\'s Excavation to Prospector Ironband; pick up Ironband Wants Help (level 16) from Prospector Ironband; turn in Ironband Wants Help to Prospector Ironband (at 85, 85)'],
+    '3. pick up Ironband\'s Excavation (level 15) from Prospector Ironband (at 85, 85)', '4. do Ironband\'s Excavation (at 88, 84)',
+    '5. turn in Ironband\'s Excavation to Prospector Ironband; pick up Ironband Wants Help (level 16) from Prospector Ironband; turn in Ironband Wants Help to Prospector Ironband (at 85, 85)'],
     'each with where it is (the AI searched the web for a giver\'s place)');
   const { validatePart } = await import('../../core/link/charstate.mjs');
   assert.equal(validatePart('advisor', part).ok, true);
@@ -1350,7 +1351,7 @@ test('the route\'s line on the map (the player, 2026-11-19, as NeverQuestAlone\'
   vm.slash('route');
   const M = 'NS.Route.marks';
   const line = k => vm.json(`{ from = ${M}.lines[${k}].from, to = ${M}.lines[${k}].to, color = ${M}.lines[${k}].color, shown = ${M}.lines[${k}].shown }`);
-  assert.equal(vm.num(`${M}.linesShown`), 3, 'you to step 1, 1 to 2, 2 to 3');
+  assert.equal(vm.num(`${M}.linesShown`), 5, 'you to step 1, then on through steps 2 to 5');
   const first = line(1);
   assert.deepEqual(first.from.map(Math.round), [400, -267], 'from where you stand');
   assert.deepEqual(first.to.map(Math.round), [202, -137], 'to the rats');
@@ -1362,9 +1363,9 @@ test('the route\'s line on the map (the player, 2026-11-19, as NeverQuestAlone\'
   // The switch (the Route tab's): off, none.
   vm.run('NS.Route.SetLines(false)');
   assert.equal(vm.num(`${M}.linesShown`), 0);
-  assert.equal(vm.num(`${M}.shown`), 3, 'the dots stay');
+  assert.equal(vm.num(`${M}.shown`), 5, 'the dots stay');
   vm.run('NS.Route.SetLines(true)');
-  assert.equal(vm.num(`${M}.linesShown`), 3);
+  assert.equal(vm.num(`${M}.linesShown`), 5);
 });
 
 test('the line to a chosen zone: green, from you through its legs, on the continent\'s map', () => {
@@ -2079,7 +2080,7 @@ test('XP for the walk (the player, 2026-11-19): a far quest with little XP is "w
   assert.ok(ks[ks.length - 1].includes(':709'), `its stop last: ${ks}`);
   // Said on the tracker, the Route tab and to the AI.
   vm.slash('route');
-  const all = [1, 2, 3, 4].map(k => vm.evaluate(`SpellmindRoute.next[${k}]:GetText()`) || '').join(' | ');
+  const all = vm.evaluate('(function() for _, s in ipairs(NS.R.route.stops) do for _, g in ipairs(s.goals) do if g.q == 709 then return NS.Route.StopText(s) end end end end)()');
   assert.match(all, /Hermit's Errand.*worth skipping\? little XP for the walk/);
   const part = JSON.parse(vm.evaluate('NS.State.JSON.encode(NS.Advisor.Part())'));
   assert.ok(part.route.steps.some(x => /Hermit's Errand.*worth skipping\?/.test(x)));
@@ -2196,7 +2197,7 @@ test('skip chips (the player, 2026-11-19): the review\'s "Skip: <quest>" lines b
   assert.deepEqual(s.map(x => x.title), ["Ironband's Excavation"], 'not one off the route');
   // Its steps skipped.
   const n = vm.num(`NS.Route.SkipQuest(${s[0].q})`);
-  assert.equal(n, 1, 'its one stop (pick up, do, turn in at Ironband)');
+  assert.equal(n, 3, 'its three steps (pick up, its troggs, the turn-in at Ironband)');
   assert.ok(!vm.evaluate('NS.Route.UpNext(5) and (function() local o = {} for _, x in ipairs(NS.Route.UpNext(5)) do o[#o + 1] = x.key end return table.concat(o, " ") end)()').includes('702'));
   vm.run('NS.Route.Back()');
   assert.ok(vm.evaluate('(function() local o = {} for _, x in ipairs(NS.Route.UpNext(5)) do o[#o + 1] = x.key end return table.concat(o, " ") end)()').includes('702'), 'Back brings it back');
@@ -2380,11 +2381,13 @@ test('Up next says what else a stop holds (the player, 2026-11-19: "(+2)" wasn\'
     ' |cff888888(also here: 1 to turn in, 2 to pick up, 1 objective)|r');
   assert.equal(vm.evaluate('NS.Route.AlsoText({ { kind = "pickup", goals = { {} } } }, 2)'), '');
   // Ironband's stop: pick up, do, turn in, and the next quest; its line names the first and the rest.
-  const k = vm.num(`(function() for i, s in ipairs(NS.R.route.stops) do for _, g in ipairs(s.goals) do if g.q == 702 then return i end end end end)()`);
+  const k = vm.num(`(function() for i, s in ipairs(NS.R.route.stops) do for _, g in ipairs(s.goals) do if g.q == 703 then return i end end end end)()`);
   const text = vm.evaluate(`NS.Route.StopText(NS.R.route.stops[${k}])`);
   assert.match(text, /\(also here: .*to (turn in|pick up)/, text);
   assert.doesNotMatch(text, /\(\+\d+\)/);
-  // On the tracker: a grey line of its own under the row (the player: "better as subtext").
+  // On the tracker: a grey line of its own under the row (the player: "better as subtext"). The window
+  // sized to show it (its fifth step).
+  vm.run('SpellmindRoute.height = 480; SpellmindRoute.grip.scripts.OnMouseUp(SpellmindRoute.grip)');
   const row = vm.num(`(function() for i, x in ipairs(NS.Route.UpNext(9)) do if x == NS.R.route.stops[${k}] then return i end end end)()`);
   assert.doesNotMatch(vm.evaluate(`SpellmindRoute.next[${row}]:GetText()`), /also here/);
   assert.match(vm.evaluate(`SpellmindRoute.nextSub[${row}]:GetText()`), /^Also here: .*to (turn in|pick up)/);
@@ -2624,10 +2627,11 @@ test('the route keeps its order as you quest (the player, 2026-11-20: six steps 
   const vm = session();
   vm.slash('route');
   const first = keys(vm);
-  // Walked off to Ironband's corner: made again from here, his stop would come first; kept, it doesn't.
+  // Walked off to Ironband's corner: made again from here, his stops would come first; kept, they don't,
+  // but for his pick up, done there on the spot (2026-11-30).
   vm.run('STUB.player.x, STUB.player.y = 0.84, 0.84; NS.Route.Build()');
   assert.equal(vm.evaluate('tostring(NS.R.route.kept)'), 'true');
-  assert.deepEqual(keys(vm), first, 'the same order');
+  assert.deepEqual(keys(vm), ['pickup:702', ...first.filter(k => k !== 'pickup:702')], 'the same order, his pick up first');
   // A new pick up by Kadrell: in beside his stop, the rest as they were.
   vm.run(`local Q, N = STUB.qdb.quests, STUB.qdb.npcs
     N[990] = { name = "Kadrell's Friend", zone = 38, spawns = { [38] = { { 51, 53 } } }, friendly = "A" }
@@ -2638,7 +2642,8 @@ test('the route keeps its order as you quest (the player, 2026-11-20: six steps 
   const after = keys(vm);
   const at = after.findIndex(k => k.includes(':990'));
   assert.ok(at >= 0, 'the new step: ' + after.join(' | '));
-  assert.deepEqual(after.filter(k => !k.includes(':990')), first.filter(k => after.includes(k)), 'the others in their order');
+  // (His pick up, where the player stands, first: done on the spot.)
+  assert.deepEqual(after.filter(k => !k.includes(':990') && k !== 'pickup:702'), first.filter(k => after.includes(k) && k !== 'pickup:702'), 'the others in their order');
   const kad = after.findIndex(k => k.includes('turnin:700'));
   assert.ok(Math.abs(at - kad) <= 1, 'with Kadrell, or next to him: ' + after.join(' | '));
   // Rebuild: made again from here.
@@ -2720,11 +2725,11 @@ test('skipping an objective of a quest in the log skips its turn-in and the foll
 test('the counter says what\'s left, skipped apart (the player, 2026-11-20: "Step 3 of 25" started again at each rebuild)', () => {
   const vm = session();
   vm.slash('route');
-  assert.equal(vm.evaluate('SpellmindRoute.step:GetText()'), '3 steps left');
+  assert.equal(vm.evaluate('SpellmindRoute.step:GetText()'), '5 steps left');
   vm.run('NS.Route.Skip()');
-  assert.equal(vm.evaluate('SpellmindRoute.step:GetText()'), '2 steps left · 1 skipped');
+  assert.equal(vm.evaluate('SpellmindRoute.step:GetText()'), '4 steps left · 1 skipped');
   vm.run('NS.Route.Back()');
-  assert.equal(vm.evaluate('SpellmindRoute.step:GetText()'), '3 steps left');
+  assert.equal(vm.evaluate('SpellmindRoute.step:GetText()'), '5 steps left');
 });
 
 test('a stop joined from nearby goals points at the goal to do first there, then the next (the player, 2026-11-20: Alchemical Hazards marked at The Third Fleet\'s spot)', () => {
@@ -2764,7 +2769,7 @@ test('a kept order much longer than a fresh plan from here: Rebuild says how muc
   assert.equal(vm.evaluate('SpellmindRoute.rebuild.text:GetText()'), 'Rebuild');
   // Off to Ironband's corner: kept, the fresh plan from there shorter.
   vm.run('STUB.player.x, STUB.player.y = 0.84, 0.84; NS.Route.Build(); NS.Route.Draw()');
-  assert.deepEqual(keys(vm), first, 'the order stays');
+  assert.deepEqual(keys(vm), ['pickup:702', ...first.filter(k => k !== 'pickup:702')], 'the order stays, his pick up (here) first');
   const label = vm.evaluate('SpellmindRoute.rebuild.text:GetText()');
   assert.match(label, /^Rebuild: \|cff19ff19[\d,]+ yd shorter\|r$/, label);
   assert.ok(vm.num('SpellmindRoute.rebuild:GetWidth()') > 76, 'wide enough for it');

@@ -200,6 +200,13 @@ export const NEWS = Object.freeze([
       'For a model on your own computer, web search is off until you turn it on. It needs a model with tool support (in Ollama, one tagged "tools"); one without answers from memory, as before.',
     ]),
   }),
+  Object.freeze({
+    version: '0.9.2',
+    changes: Object.freeze([
+      'Other can use your server\'s own web search: "Your server\'s own search (Unsloth Studio)" under "Search with" in the app\'s settings turns on Unsloth Studio\'s built-in web search for each question.',
+      'With Wowhead, a name it can\'t find is no longer taken as "it doesn\'t exist": its search matches names only, and your AI now says it couldn\'t find it. For places or news, Brave, SearXNG or your server\'s own search does better.',
+    ]),
+  }),
 ]);
 
 const parts = (v) => String(v ?? '').split('.').map((n) => parseInt(n, 10) || 0);

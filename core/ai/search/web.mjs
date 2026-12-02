@@ -10,6 +10,9 @@
 //   brave:   the Brave Search API, with the player's key (an account with a card: about $5 of free
 //            credit a month, 2026).
 //   searxng: the player's own SearXNG, at its address (its JSON output turned on in its settings).
+//   server:  Other's own server searches (Unsloth Studio's built-in web_search, issue #1, 2026-12-01:
+//            the player's proxy for it answered what Wowhead couldn't). The app asks for it with
+//            SERVER_SEARCH_FIELDS in the request and offers no tool of its own; other servers ignore them.
 // Only the words the AI searches for are sent, never the character's data.
 //
 //   createWebSearch({ engine, fetch, key, baseUrl }) → { engine, hosts, search(query) → { results } | { error } }
@@ -17,7 +20,8 @@
 //   SEARCH_TOOL: the tool as Chat Completions takes it
 //   resultsText(query, out) → what the model reads back
 
-export const ENGINES = ['wowhead', 'brave', 'searxng'];
+export const ENGINES = ['wowhead', 'brave', 'searxng', 'server'];
+export const SERVER_SEARCH_FIELDS = Object.freeze({ enable_tools: true, enabled_tools: Object.freeze(['web_search']), permission_mode: 'off' });
 export const DEFAULT_ENGINE = 'wowhead';
 export const RESULTS_MAX = 5;
 export const SNIPPET_MAX = 420;
@@ -55,6 +59,7 @@ export function checkSearxngUrl(text) {
 }
 
 export function searchHosts(engine, baseUrl) {
+  if (engine === 'server') return []; // the player's own server searches: nothing more for the app to reach
   if (engine === 'brave') return ['api.search.brave.com'];
   if (engine === 'searxng') { const c = checkSearxngUrl(baseUrl); return c.ok ? [c.host] : []; }
   return ['www.wowhead.com', 'nether.wowhead.com'];
@@ -111,7 +116,9 @@ async function wowhead(fetch, query) {
   for (const x of list) {
     const type = WH_TYPES[x?.type];
     if (!type || !x.id || typeof x.name !== 'string') continue;
-    out.push({ type, id: x.id, title: `${x.name} (${x.typeName || type})`, url: `${WOWHEAD}/classic/${type}=${x.id}`, snippet: plain(x.pinDescription || '') });
+    // Wowhead's own "The location of this NPC is unknown." on every one: not so, and read as "none there".
+    const about = plain(x.pinDescription || '').replace(/\s*The location of this [A-Za-z ]+ is unknown\.?/g, '').trim();
+    out.push({ type, id: x.id, title: `${x.name} (${x.typeName || type})`, url: `${WOWHEAD}/classic/${type}=${x.id}`, snippet: about });
     if (out.length >= RESULTS_MAX) break;
   }
   // The first two with a tooltip: what it is, its objectives or stats.
@@ -120,8 +127,10 @@ async function wowhead(fetch, query) {
     const tip = t.json && plain(t.json.tooltip);
     if (tip) o.snippet = cut(`${o.snippet ? `${o.snippet} ` : ''}${tip}`, SNIPPET_MAX);
   }
-  return { results: out.map(({ title, url, snippet }) => ({ title, url, snippet: cut(snippet, SNIPPET_MAX) })) };
+  return { results: out.map(({ title, url, snippet }) => ({ title, url, snippet: cut(snippet, SNIPPET_MAX) })), note: WOWHEAD_NOTE };
 }
+// The model told what Wowhead's search can't do (issue #1: "no innkeeper in Tanaris", from ten other innkeepers).
+export const WOWHEAD_NOTE = 'Wowhead\'s search matches names only, ten at most, and knows nothing of places: if what was asked isn\'t in these, that doesn\'t mean it isn\'t in the game. Say you could not find it, never that it doesn\'t exist.';
 
 async function brave(fetch, query, key) {
   if (!key) return { error: 'brave_no_key' };
@@ -141,8 +150,10 @@ async function searxng(fetch, query, baseUrl) {
   return { results: list.slice(0, RESULTS_MAX).map(x => ({ title: plain(x.title), url: String(x.url || ''), snippet: cut(plain(x.content), SNIPPET_MAX) })) };
 }
 
-export function createWebSearch({ engine = DEFAULT_ENGINE, fetch, key = null, baseUrl = null } = {}) {
-  const e = ENGINES.includes(engine) ? engine : DEFAULT_ENGINE;
+export function createWebSearch({ engine = DEFAULT_ENGINE, fetch, key = null, baseUrl = null, server = false } = {}) {
+  // The server's own: only for Other (a server the player runs); any other AI falls back to Wowhead.
+  const e = ENGINES.includes(engine) && (engine !== 'server' || server) ? engine : DEFAULT_ENGINE;
+  if (e === 'server') return { engine: e, hosts: [], server: true, fields: SERVER_SEARCH_FIELDS, async search() { return { error: 'server_search' }; } };
   return {
     engine: e,
     hosts: searchHosts(e, baseUrl),
@@ -170,8 +181,8 @@ const ERROR_WORDS = {
 };
 export function resultsText(query, out) {
   if (!out || out.error) return `No results for "${query}": ${ERROR_WORDS[out?.error] || 'the search failed.'} Answer from what you know, and say you could not check.`;
-  if (!out.results.length) return `No results for "${query}".`;
+  if (!out.results.length) return `No results for "${query}".${out.note ? ` ${out.note}` : ''}`;
   const lines = [`Results for "${query}":`];
   out.results.forEach((r, i) => lines.push(`${i + 1}. ${r.title} (${r.url})${r.snippet ? `\n${r.snippet}` : ''}`));
-  return cut(lines.join('\n'), TEXT_MAX);
+  return cut(lines.join('\n'), TEXT_MAX - (out.note ? out.note.length + 2 : 0)) + (out.note ? `\n${out.note}` : '');
 }

@@ -213,3 +213,36 @@ test('settings: the app\'s search for Other and Gemini; off by default for a mod
   assert.equal(applyAI(local, { searxng: 'not a url' }).error, 'bad_searxng_url');
   assert.equal('searxng' in applyAI({ ...local, searxng: 'http://x' }, { searxng: '' }).cfg, false);
 });
+
+test('the server\'s own search (Unsloth Studio, issue #1): the request asks for it, no tool of the app\'s; only for Other', async () => {
+  const { SERVER_SEARCH_FIELDS } = await import('../../core/ai/search/web.mjs');
+  const server = createWebSearch({ engine: 'server', server: true });
+  assert.equal(server.server, true);
+  assert.deepEqual(server.hosts, [], 'nothing more for the app to reach');
+  assert.equal(createWebSearch({ engine: 'server', server: false }).engine, 'wowhead', 'Gemini: Wowhead instead');
+  const r = rig([says('Innkeeper Fizzgrimble, Gadgetzan (52, 28).')]);
+  const calls = [];
+  const provider = { async *stream(req) { calls.push(structuredClone(req)); yield { type: 'text', delta: 'Fizzgrimble.' }; yield { type: 'done', finish: 'stop' }; } };
+  const m = customManifest(manifests.find(x => x.id === 'custom'), { baseUrl: 'http://localhost:8888/v1', model: 'unsloth/Model-GGUF' });
+  const t = createTurn({ m, model: 'unsloth/Model-GGUF', provider, pack, effort: 'medium', search: true, webSearch: server });
+  assert.equal((await t.turn({ chatId: 'c', text: 'Pin the innkeeper in Tanaris', history: [], game: GAME, check: false })).text, 'Fizzgrimble.');
+  assert.deepEqual(calls[0].serverOptions, { ...SERVER_SEARCH_FIELDS });
+  assert.equal(calls[0].tools, undefined);
+  // In the request's body, as Unsloth Studio takes them.
+  const body = chatRequest({ ...getManifest('custom'), baseUrl: 'http://localhost:8888/v1', limits: { maxOutputTokens: 1200 } }, { ...calls[0], system: ['S'] }).body;
+  assert.equal(body.enable_tools, true);
+  assert.deepEqual(body.enabled_tools, ['web_search']);
+  assert.equal(body.permission_mode, 'off');
+  // Search off for the turn: not asked for.
+  await t.turn({ chatId: 'c', text: 'hi', history: [], game: GAME, check: false, search: false });
+  assert.equal(calls[1].serverOptions, undefined);
+  assert.equal(r.calls.length, 0);
+});
+
+test('Wowhead: not its "location of this NPC is unknown"; and the model told a name search can\'t say a thing isn\'t there (issue #1: "no innkeeper in Tanaris")', async () => {
+  const fetch = fakeFetch({ 'suggestions-template': { results: [{ type: 1, id: 6746, name: 'Innkeeper Pala', typeName: 'NPC', pinDescription: 'Innkeeper Pala is a level 30 NPC. The location of this NPC is unknown.' }] }, tooltip: { tooltip: '' } });
+  const out = await createWebSearch({ engine: 'wowhead', fetch }).search('innkeeper in Tanaris');
+  assert.equal(out.results[0].snippet, 'Innkeeper Pala is a level 30 NPC.');
+  const text = resultsText('innkeeper in Tanaris', out);
+  assert.match(text, /never that it doesn't exist\.$/);
+});

@@ -30,6 +30,7 @@ export function aiChoices(cfg = {}, manifests = loadManifests()) {
     searchWith: searchEngine(cfg),
     searxng: typeof cfg.searxng === 'string' ? cfg.searxng : null,
     local: !!m.local,
+    custom: m.custom === true,
   };
 }
 

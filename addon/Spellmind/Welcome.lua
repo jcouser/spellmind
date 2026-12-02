@@ -228,6 +228,11 @@ WL.NEWS = {
 			"Web search for every AI: Gemini and Other (Ollama, LM Studio, OpenRouter and the like) now look things up too. The app searches for them, on Wowhead (no setup), Brave Search (your key) or your own SearXNG: \"Search with\" in the app's settings. Only the words searched for leave your PC.",
 			"For a model on your own computer, web search is off until you turn it on. It needs a model with tool support (in Ollama, one tagged \"tools\"); one without answers from memory, as before.",
 		} },
+	{ version = "0.9.2",
+		changes = {
+			"Other can use your server's own web search: \"Your server's own search (Unsloth Studio)\" under \"Search with\" in the app's settings turns on Unsloth Studio's built-in web search for each question.",
+			"With Wowhead, a name it can't find is no longer taken as \"it doesn't exist\": its search matches names only, and your AI now says it couldn't find it. For places or news, Brave, SearXNG or your server's own search does better.",
+		} },
 }
 
 -- What each news's "Try it now" does: the route on, and its tab.

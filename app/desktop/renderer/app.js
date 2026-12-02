@@ -219,7 +219,9 @@ function draw(s) {
   $('searchWith').hidden = $('searchWithLabel').hidden = !own;
   $('searchSetup').hidden = !own;
   if (own) {
-    if (document.activeElement !== $('searchWith')) $('searchWith').value = ai.searchWith || 'wowhead';
+    // The server's own search: Other only (a server the player runs).
+    $('searchServer').hidden = $('searchServer').disabled = !ai.custom;
+    if (document.activeElement !== $('searchWith')) $('searchWith').value = (ai.searchWith === 'server' && !ai.custom) ? 'wowhead' : (ai.searchWith || 'wowhead');
     const w = $('searchWith').value;
     $('braveRow').hidden = w !== 'brave';
     $('searxRow').hidden = w !== 'searxng';
@@ -231,6 +233,7 @@ function draw(s) {
       wowhead: `Spellmind searches Wowhead Classic for your AI: quests, items, NPCs and spells, no account needed. WoW Forever's own quests may not be there.${leaves}`,
       brave: `Spellmind searches the web with Brave for your AI. Brave's API needs an account with a card (about $5 of free credit a month), at api-dashboard.search.brave.com. ${ai.braveKey ? 'Your key is saved in the system\'s credential store.' : 'No key saved yet.'}${leaves}`,
       searxng: `Spellmind searches with your own SearXNG server, at the address you give. Turn on its JSON output (search.formats: html, json in its settings.yml).${ai.searxng ? '' : ' No address saved yet.'}`,
+      server: 'Your server runs the searches itself: Spellmind asks for Unsloth Studio\'s built-in web search (enable_tools, enabled_tools: web_search) with each question. Servers without one ignore it. What it searches and where is up to your server.',
     }[w] || '';
   }
 

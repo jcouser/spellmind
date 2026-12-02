@@ -1642,7 +1642,8 @@ function RT.Build()
 		for i, a in ipairs(t and t.areas or {}) do if a == here.area then k = i end end
 		if not open and k then
 			local to = t.areas[k + 1]
-			if to then first = { area = to } else RT.StopTrip() end
+			-- Its next zone is now the one it's at: wandered off on the way, that's where you're going.
+			if to then first = { area = to }; t.at = k + 1 else RT.StopTrip() end
 		end
 		RT.SetNext(first and { from = here.area, to = first.area } or nil)
 	end

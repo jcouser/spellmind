@@ -2360,10 +2360,18 @@ end
 function RT.FastDrops(route, info, F)
 	local out = {}
 	if not info or not info.avg or info.avg <= 0 then return out end
+	-- What it opens counts only when that's done on the route, not just picked up for later (the
+	-- player, 2026-12-01: Supply and Demand kept, two crossings of Stranglethorn, for Some Assembly
+	-- Required [36], a pick up for later at 32).
+	local doing = {}
+	for _, st in ipairs(route.stops) do
+		for _, g in ipairs(st.goals) do if g.kind ~= "pickup" and not g.later then doing[g.q] = true end end
+	end
 	local opens = {}
 	for _, r in ipairs(route.rules or {}) do
 		local qa = tostring(r[1]):match("^turnin:(%d+)$")
-		if qa and tostring(r[2]):match("^pickup:") then opens[tonumber(qa)] = true end
+		local qb = tonumber(tostring(r[2]):match("^pickup:(%d+)$"))
+		if qa and qb and doing[qb] then opens[tonumber(qa)] = true end
 	end
 	local titles = {}
 	for _, st in ipairs(route.stops) do for _, g in ipairs(st.goals) do titles[g.q] = titles[g.q] or g.title end end

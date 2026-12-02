@@ -2132,6 +2132,15 @@ test('Fastest leveling: never a class quest or one that opens another on the rou
     STUB.qdb.quests[709].classes = 8` }).login().advance(9);
   vm.run('NS.Route.SetFast(true); NS.Route.Build()');
   assert.ok(routeKeys(vm).includes(':709'), 'a class quest stays');
+  // One that opens only a pick up for later doesn't stay for it (the player, 2026-12-02: Supply and
+  // Demand kept, two crossings of Stranglethorn, for Some Assembly Required [36] at 32).
+  const vm3 = newVM({ before: ZONE + HERMIT + `
+    STUB.qdb.quests[733] = { name = "The Hermit's Later Thanks", zone = 38, level = 18, req = 14, npc = 809, ender = 809, single = { 709 } }` }).login().advance(9);
+  vm3.run('NS.Route.Build()');
+  assert.ok(routeKeys(vm3).includes(':709'), 'all quests: on the route');
+  vm3.run('NS.Route.SetFast(true); NS.Route.Build()');
+  const k3 = routeKeys(vm3);
+  assert.ok(!k3.includes(':709') && !k3.includes(':733'), k3);
   // One that opens a follow-up on the route stays, for the follow-up.
   const vm2 = newVM({ before: ZONE + HERMIT + `
     STUB.qdb.quests[719] = { name = "The Hermit's Thanks", zone = 38, level = 16, npc = 809, ender = 809, single = { 709 } }` }).login().advance(9);

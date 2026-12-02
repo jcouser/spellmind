@@ -2954,7 +2954,14 @@ function RT.NextZone(route)
 	local want = R.routeAim or (nxt and route and nxt.from == route.area and nxt.to)
 	if not want then return nil end
 	for _, z in ipairs(route and route.where or {}) do if z.area == want then return z end end
-	return nil
+	-- Not in Where next's list (a zone a plan heads back to, with too few quests left to be listed): the
+	-- zone itself, its map's middle, so the way there still shows.
+	local map = DG().MapForArea(want)
+	local name = map and ZoneName(want)
+	if not map or not name then return nil end
+	route.nextShell = route.nextShell and route.nextShell.area == want and route.nextShell
+		or { area = want, zone = name, map = map, spot = { zone = want, x = 50, y = 50 }, quests = 0, inLog = 0, after = 0 }
+	return route.nextShell
 end
 
 -- On the way to the zone the player chose (in another zone): that zone, else nil. The steps here are

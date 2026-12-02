@@ -92,9 +92,9 @@ export function startSpellmind({ dataDir: DATA, cfg = {}, over = {}, onEvent = (
   // Only Other may reach this computer (a server here); every other AI only its own hosts (the security
   // review). The app's search adds its engine's hosts, and only those.
   const engine = searchEngine(cfg);
-  const extraHosts = appSearch ? searchHosts(engine, cfg.searxng) : [];
+  const extraHosts = appSearch ? searchHosts(engine === 'server' && !m.custom ? 'wowhead' : engine, cfg.searxng) : [];
   const egress = createEgress({ allowHosts: () => new Set([...m.hosts, ...extraHosts]), loopbackOk: m.custom === true });
-  const webSearch = appSearch ? createWebSearch({ engine, fetch: egress.fetch, baseUrl: cfg.searxng, key: async () => { try { return await keystore.get(SEARCH_KEY_ID); } catch { return null; } } }) : null;
+  const webSearch = appSearch ? createWebSearch({ engine, fetch: egress.fetch, baseUrl: cfg.searxng, server: m.custom === true, key: async () => { try { return await keystore.get(SEARCH_KEY_ID); } catch { return null; } } }) : null;
   const session = createSignIns({ keystore, fetch: egress.fetch }).for(m);
   // Other's key goes only to the host it was given for (cfg.custom.keyHost, core/app/ai.mjs).
   const customKeyOK = () => !m.custom || (cfg.custom?.keyHost && cfg.custom.keyHost === new URL(m.baseUrl).host);
@@ -128,7 +128,7 @@ export function startSpellmind({ dataDir: DATA, cfg = {}, over = {}, onEvent = (
   log('pack', { version: pack.version, tokens: pack.tokens });
 
   const { turn } = createTurn({ m, model, label, provider, pack, log, effort, search, webSearch });
-  if (webSearch) log('web-search-engine', { engine });
+  if (webSearch) log('web-search-engine', { engine: webSearch.engine });
 
   const addonsDir = path.join(flavorDir, 'Interface', 'AddOns');
   // What the chat window's header shows and lets the player pick: the model's thinking levels and search.

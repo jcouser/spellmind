@@ -21,7 +21,9 @@ export const ANSWER_NOW = 'Those are your web searches\' results. Answer the que
 export function createTurn({ m, model, label = model, provider, pack, log = () => {}, effort, search, webSearch = null, retryMaxMs = 20000 }) {
   // The app's own search, for an AI with none (issue #1: local models). A server that refuses tools
   // (an Ollama model without tool support answers 400) is asked without them from then on.
-  const appSearch = !m.webSearch && webSearch && typeof webSearch.search === 'function' ? webSearch : null;
+  const appSearch = !m.webSearch && webSearch && !webSearch.server && typeof webSearch.search === 'function' ? webSearch : null;
+  // Or the player's own server searches (Unsloth Studio's web_search): the request asks for it.
+  const serverSearch = !m.webSearch && webSearch?.server ? webSearch.fields : null;
   let toolsRefused = false;
   // The output ceiling of a request (the audit): the reply's own (the manifest's, 1,200 tokens) plus
   // room for its thinking level, held to the model's own maximum. Every AI here counts thinking inside
@@ -53,7 +55,8 @@ export function createTurn({ m, model, label = model, provider, pack, log = () =
       // The last round: no tool, and what the searches found as plain words, to answer from (Gemini 3
       // left tool_choice "none" unanswered, 2026-12-01; every server takes this).
       const lastMsgs = [...messages, { role: 'user', content: `${found.join('\n\n')}\n\n${ANSWER_NOW}` }];
-      const req = { model, effort: e, system, messages: tools && last ? lastMsgs : msgs, webSearch: !!s && !appSearch, maxTokens: maxTokensFor(e), cacheKey };
+      const req = { model, effort: e, system, messages: tools && last ? lastMsgs : msgs, webSearch: !!s && !appSearch && !serverSearch, maxTokens: maxTokensFor(e), cacheKey };
+      if (s && serverSearch) req.serverOptions = { ...serverSearch };
       if (tools && !last) req.tools = tools;
       for await (const ev of provider.stream(req, { signal })) {
         if (ev.type === 'text') out += ev.delta;

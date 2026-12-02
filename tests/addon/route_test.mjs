@@ -2033,6 +2033,15 @@ test('yards between two spots on another zone\'s map are that map\'s, not the pl
   assert.equal(Math.round(vm.num('NS.Route.Yards({ map = 1436, x = 10, y = 50 }, { map = 1436, x = 20, y = 50 }, NS.Route.Here())')), 600, 'Westfall\'s 6000 yards, not Loch Modan\'s 3000');
 });
 
+test('a pick up for later at a far quest\'s stop doesn\'t hide the walk from it: still "worth skipping?" (the player, 2026-12-01: Supply and Demand, Booty Bay and back)', () => {
+  const vm = newVM({ before: ZONE + HERMIT + `
+    -- At the hermit's too: a quest a few levels up, picked up for later since the route goes there.
+    STUB.qdb.quests[732] = { name = "Hermit's Later Errand", zone = 38, level = 18, req = 14, npc = 809, ender = 809 }` }).login().advance(9);
+  const ks = keys(vm);
+  assert.ok(ks.some(k => /pickup:732/.test(k) && /709/.test(k)), `the later one joins the hermit's stop: ${ks}`);
+  assert.equal(vm.evaluate('tostring(NS.R.route.low[709])'), 'true', 'the walk is the errand\'s');
+});
+
 test('XP for the walk (the player, 2026-11-19): a far quest with little XP is "worth skipping?" and comes later; the log\'s own XP read', () => {
   const vm = newVM({ before: ZONE + `
     STUB.questRewards = { [700] = { xp = 3000 }, [701] = { xp = 2500 } }

@@ -2224,8 +2224,13 @@ function RT.Worth(stops, start, here, level)
 	for k, st in ipairs(stops) do
 		local qs = {}
 		for _, g in ipairs(st.goals) do qs[g.q] = true end
+		-- Whose stop it is: a pick up for later doesn't share it, being there only because the stop is
+		-- (the player, 2026-12-01: Supply and Demand's giver in Booty Bay, its objective up north, two
+		-- crossings of Stranglethorn; three for-later pick ups at Drizzlik's stop hid the walk from it).
 		local only
-		for q in pairs(qs) do only = (only == nil) and q or false end
+		for _, g in ipairs(st.goals) do
+			if not (g.later and g.kind == "pickup") and g.q ~= only then only = (only == nil) and g.q or false end
+		end
 		if only then
 			local prev, nxt = stops[k - 1] or start, stops[k + 1]
 			local extra = RT.Yards(prev, st, here) + (nxt and RT.Yards(st, nxt, here) or 0) - (nxt and RT.Yards(prev, nxt, here) or 0)

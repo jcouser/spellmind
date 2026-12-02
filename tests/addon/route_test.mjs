@@ -2033,6 +2033,17 @@ test('yards between two spots on another zone\'s map are that map\'s, not the pl
   assert.equal(Math.round(vm.num('NS.Route.Yards({ map = 1436, x = 10, y = 50 }, { map = 1436, x = 20, y = 50 }, NS.Route.Here())')), 600, 'Westfall\'s 6000 yards, not Loch Modan\'s 3000');
 });
 
+test('inside an objective\'s area, a pick up or turn-in still to do at that stop keeps the line: you\'re only "there" once only objectives are left (the player, 2026-12-01: in Tiger Mastery\'s circle, the line to Nesingwary\'s camp went)', () => {
+  const vm = session();
+  vm.run('NS.Route.Build()');
+  // You at (40, 40); the area around you.
+  const inArea = (goals) => vm.evaluate(`tostring(NS.Route.InArea({ goals = { ${goals} } }))`);
+  const area = '{ kind = "do", q = 700, ax = 40, ay = 40, rx = 10, ry = 10 }';
+  assert.equal(inArea(area), 'true', 'objectives only: there');
+  assert.equal(inArea(`{ kind = "pickup", q = 702 }, ${area}`), 'false', 'a pick up to do there first');
+  assert.equal(inArea(`{ kind = "turnin", q = 702 }, ${area}`), 'false', 'a turn-in to do there first');
+});
+
 test('a quest giver on patrol: the pick up at the point of the path nearest you, said so (the player, 2026-12-01: Private Thorsen wasn\'t at his one spawn point)', () => {
   const vm = newVM({ before: ZONE + `
     -- Prospector Ironband (85, 85) walks a road toward the player (40, 40).

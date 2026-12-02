@@ -141,6 +141,12 @@ end
 function RT.InArea(st, here)
 	if type(here) ~= "table" then here = RT.Here() end
 	if not st or not here or RT.StopMap(st) ~= here.map then return false end
+	-- A pick up or turn-in still to do there is at someone, not anywhere in the area: the line stays on
+	-- (the player, 2026-12-01: inside Tiger Mastery's circle, the line to Nesingwary's camp for Welcome
+	-- to the Jungle went).
+	for _, g in ipairs(st.goals or {}) do
+		if (g.kind == "pickup" or g.kind == "turnin") and not RT.GoalDone(g) and not RT.GoalOff(g) then return false end
+	end
 	for _, g in ipairs(st.goals or {}) do
 		if g.kind == "do" and g.ax and g.rx and g.ry and g.rx > 0 and g.ry > 0 and not RT.GoalDone(g) and not RT.GoalOff(g) then
 			local dx, dy = (here.x - g.ax) / g.rx, (here.y - g.ay) / g.ry

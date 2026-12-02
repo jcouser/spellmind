@@ -2033,6 +2033,16 @@ test('yards between two spots on another zone\'s map are that map\'s, not the pl
   assert.equal(Math.round(vm.num('NS.Route.Yards({ map = 1436, x = 10, y = 50 }, { map = 1436, x = 20, y = 50 }, NS.Route.Here())')), 600, 'Westfall\'s 6000 yards, not Loch Modan\'s 3000');
 });
 
+test('a quest giver on patrol: the pick up at the point of the path nearest you, said so (the player, 2026-12-01: Private Thorsen wasn\'t at his one spawn point)', () => {
+  const vm = newVM({ before: ZONE + `
+    -- Prospector Ironband (85, 85) walks a road toward the player (40, 40).
+    LibQuestieDB.Npc.waypoints = function(id) if id == 802 then return { [38] = { { { 85, 85 }, { 70, 70 }, { 55, 55 }, { 45, 44 } } } } end end` }).login().advance(9);
+  vm.run('NS.Route.Build()');
+  const st = vm.json(`(function() for _, s in ipairs(NS.R.route.stops) do for _, g in ipairs(s.goals) do if g.kind == "pickup" and g.q == 702 then return { x = g.sx, y = g.sy, to = g.to } end end end end)()`);
+  assert.deepEqual([st.x, st.y], [45, 44], 'the near end of his walk, not his spawn at (85, 85)');
+  assert.equal(st.to, 'Prospector Ironband, on patrol');
+});
+
 test('a pick up for later at a far quest\'s stop doesn\'t hide the walk from it: still "worth skipping?" (the player, 2026-12-01: Supply and Demand, Booty Bay and back)', () => {
   const vm = newVM({ before: ZONE + HERMIT + `
     -- At the hermit's too: a quest a few levels up, picked up for later since the route goes there.

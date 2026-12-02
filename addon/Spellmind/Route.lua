@@ -581,6 +581,33 @@ function RT.ItemSteps(Q, id, area, from)
 	return out
 end
 
+-- A quest giver who walks a patrol (QuestieDB's waypoints; the player, 2026-12-01: Private Thorsen walks
+-- the road out of the Rebel Camp, and his one spawn point, the far end of it, was where the route sent
+-- them, and he wasn't there): the point of the path nearest near (map percent), the spot marked patrol.
+-- The spot as it was for one who stands still.
+function RT.Patrol(Q, spot, area, near)
+	local N = Q and Q.Npc
+	if not (spot and spot.npc and near and N and type(N.waypoints) == "function") then return spot end
+	local w = Try(N.waypoints, spot.npc)
+	local paths = type(w) == "table" and w[area]
+	if type(paths) ~= "table" then return spot end
+	local best, bd
+	for _, path in ipairs(paths) do
+		for _, p in ipairs(type(path) == "table" and path or {}) do
+			local x, y = type(p) == "table" and tonumber(p[1]), type(p) == "table" and tonumber(p[2])
+			if x and y then
+				local d = (x - near.x) ^ 2 + (y - near.y) ^ 2
+				if not bd or d < bd then best, bd = { x, y }, d end
+			end
+		end
+	end
+	if not best then return spot end
+	local out = {}
+	for k, v in pairs(spot) do out[k] = v end
+	out.x, out.y, out.patrol = best[1], best[2], true
+	return out
+end
+
 -- Who takes a quest back: { name, spot = { x, y } in this area } or { name, zone = areaID } elsewhere.
 function RT.TurnIn(Q, id, area)
 	local by = Try(Q.Quest.finishedBy, id)
@@ -1395,7 +1422,8 @@ function RT.Build()
 						local doable = center or (v and v.spot) or nil
 						if (hasObjectives and doable) or (not hasObjectives and fin and fin.spot) then
 							taken[id], added = true, true
-							Place("pickup", id, title, spot, spot.name, { fromID = spot.npc, level = ql })
+							spot = RT.Patrol(Q, spot, here.area, { x = here.x, y = here.y })
+							Place("pickup", id, title, spot, spot.patrol and (spot.name .. ", on patrol") or spot.name, { fromID = spot.npc, level = ql })
 							if center then Place("do", id, title, center, nil, AreaOf(center))
 							elseif v and v.spot then Place("do", id, title, v.spot, nil, { buy = v.item, buyID = v.itemID, from = v.name, fromID = v.npc, empty = v.empty }) end
 							if fin and fin.spot then Place("turnin", id, title, fin.spot, fin.name) end
@@ -1421,7 +1449,8 @@ function RT.Build()
 				if RT.Yards(r, p.spot, here) <= RT.GROUP_YARDS then near = true; break end
 			end
 			if near then
-				Place("pickup", p.id, p.title, p.spot, p.spot.name, { fromID = p.spot.npc, later = true, level = p.level })
+				local ps = RT.Patrol(Q, p.spot, here.area, { x = here.x, y = here.y })
+				Place("pickup", p.id, p.title, ps, ps.patrol and (ps.name .. ", on patrol") or ps.name, { fromID = ps.npc, later = true, level = p.level })
 				for _, q in ipairs(p.needs or {}) do
 					chains[#chains + 1] = { q, p.id }
 					after[p.id] = after[p.id] or {}

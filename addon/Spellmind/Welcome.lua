@@ -27,12 +27,12 @@ WL.TITLE = "Welcome to Spellmind"
 WL.INTRO = "Your companion for WoW Forever. It knows your character as you play, and says what to do next."
 -- The welcome shows the highlights of every version after this one (the last that players had): set it
 -- to the version before the one being published (docs/releasing.md).
-WL.FRESH_SINCE = "0.8.1"
+WL.FRESH_SINCE = "0.9.2"
 WL.TRY_ALWAYS = "route" -- the welcome's Try it now when nothing is new
 -- What's always there, after what's new. The quest route since 0.5.0 (published 2026-11-20): once it's no
 -- longer new, a new player still meets it here.
 WL.BASICS = {
-	{ icon = "Interface\\Icons\\INV_Misc_Map_01", title = "Your quest route", text = "Every pickup, objective and turn-in near you in the shortest order, each with its XP, an arrow, and the way on your maps. Where next ranks the zones by XP an hour, and it plans dungeons and class questlines too. /sm route turns it on." },
+	{ icon = "Interface\\Icons\\INV_Misc_Map_01", title = "Your quest route", text = "Every pickup, objective and turn-in near you in the shortest order, each with its XP, an arrow, and the way on your maps. Where next ranks the zones by XP an hour, Fastest leveling leaves out the slow quests, and it plans dungeons and class questlines too. /sm route turns it on." },
 	{ icon = "Interface\\Icons\\INV_Misc_Book_09", title = "A panel that knows your character", text = "Quests, Route, Dungeons, Gear, Talents, Spells, Professions and Gold, each saying what to do next. The minimap button or /sm opens it." },
 	{ icon = "Interface\\AddOns\\Spellmind\\Media\\Mark", title = "Nudges and tooltips", text = "A quiet nudge when spells wait at your trainer, talent points are unspent or gear is about to break, and Spellmind's lines on tooltips." },
 }
@@ -232,6 +232,21 @@ WL.NEWS = {
 		changes = {
 			"Other can use your server's own web search: \"Your server's own search (Unsloth Studio)\" under \"Search with\" in the app's settings turns on Unsloth Studio's built-in web search for each question.",
 			"With Wowhead, a name it can't find is no longer taken as \"it doesn't exist\": its search matches names only, and your AI now says it couldn't find it. For places or news, Brave, SearXNG or your server's own search does better.",
+		} },
+	{ version = "0.10.0", try = "route",
+		headline = "Your next zones, planned",
+		tagline = "Where next plans the next few zones in a row, and your route wastes fewer steps getting through each one.",
+		features = {
+			{ icon = "Interface\\Icons\\INV_Misc_Map_01", title = "A plan, zone by zone", text = "Where next lines up to three zones, each chosen for the level the ones before get you to. Follow it: when a zone runs dry the next one is lined up, and a step off the way heads you back." },
+			{ icon = "Interface\\Icons\\Ability_Hunter_Pathfinding", title = "Fewer trips back", text = "Mobs to kill are a step of their own, a turn-in where you stand comes first, and a far detour for one quest is flagged and left out with Fastest leveling." },
+			{ icon = "Interface\\Icons\\INV_Scroll_03", title = "Your quests next door first", text = "Done in a zone with quests of yours a short walk over the border, the route sends you there before a new zone. And a quest giver who walks a patrol is found along his path." },
+		},
+		note = "Works best with Questie installed. /sm route why says why each of your zone's quests is or isn't on the route.",
+		changes = {
+			"On a flight, Where next times each zone from where you land; and the arrow heads where the window says.",
+			"A zone left with only quests for later is done: no detour to pick them up.",
+			"An item no one sells or drops is named, with \"you can make it\" when you know the recipe.",
+			"The line from you starts beside you on the way, and stays on while you still have someone to see in an objective's area.",
 		} },
 }
 

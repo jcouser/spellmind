@@ -21,7 +21,7 @@
 local ADDON_NAME, ns = ...
 
 ns.ADDON = ADDON_NAME or "Spellmind"
-ns.VERSION = "0.9.2"
+ns.VERSION = "0.10.0"
 -- The project's page.
 ns.APP_URL = "https://github.com/jcouser/spellmind"
 -- Where to get the free app (the welcome, /sm app's box, the chat's card): the newest release, its downloads first.

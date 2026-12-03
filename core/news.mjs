@@ -207,6 +207,23 @@ export const NEWS = Object.freeze([
       'With Wowhead, a name it can\'t find is no longer taken as "it doesn\'t exist": its search matches names only, and your AI now says it couldn\'t find it. For places or news, Brave, SearXNG or your server\'s own search does better.',
     ]),
   }),
+  Object.freeze({
+    version: '0.10.0',
+    headline: 'Your next zones, planned',
+    tagline: 'Where next plans the next few zones in a row, and your route wastes fewer steps getting through each one.',
+    features: Object.freeze([
+      Object.freeze({ title: 'A plan, zone by zone', text: 'Where next lines up to three zones, each chosen for the level the ones before get you to. Follow it: when a zone runs dry the next one is lined up, and a step off the way heads you back.' }),
+      Object.freeze({ title: 'Fewer trips back', text: 'Mobs to kill are a step of their own, a turn-in where you stand comes first, and a far detour for one quest is flagged and left out with Fastest leveling.' }),
+      Object.freeze({ title: 'Your quests next door first', text: 'Done in a zone with quests of yours a short walk over the border, the route sends you there before a new zone. And a quest giver who walks a patrol is found along his path.' }),
+    ]),
+    note: 'Works best with Questie installed. /sm route why says why each of your zone\'s quests is or isn\'t on the route.',
+    changes: Object.freeze([
+      'On a flight, Where next times each zone from where you land; and the arrow heads where the window says.',
+      'A zone left with only quests for later is done: no detour to pick them up.',
+      'An item no one sells or drops is named, with "you can make it" when you know the recipe.',
+      'The line from you starts beside you on the way, and stays on while you still have someone to see in an objective\'s area.',
+    ]),
+  }),
 ]);
 
 const parts = (v) => String(v ?? '').split('.').map((n) => parseInt(n, 10) || 0);

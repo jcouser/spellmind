@@ -81,10 +81,10 @@ test('/sm hello puts a msg record on the strip, 272 px down, with the hello besi
 
 test('the app\'s auction house prices ride in the slot (bridge.prices) and are kept for the tooltips and the Gold tab', () => {
   const vm = session();
-  vm.slotText(slotFor(vm, { push: 1, prices: { house: 'your house (#111)', at: 1765000000, items: [[2318, 200, 260, 13.4], [2589, 50, 0, 0]] } }));
+  vm.slotText(slotFor(vm, { push: 1, prices: { house: 'your house (#111)', at: 1765000000, items: [[2318, 200, 260], [2589, 50, 0]] } }));
   ring(vm);
   assert.equal(vm.evaluate('NS.db.prices.house'), 'your house (#111)');
-  assert.equal(vm.evaluate('NS.Gold.Price(2318).sold'), '13.4');
+  assert.equal(vm.evaluate('NS.Gold.Price(2318).market'), '260');
   assert.equal(vm.evaluate('tostring(NS.Gold.Price(2589).market)'), 'nil', 'no market price: none');
 });
 

@@ -54,7 +54,7 @@ test('market: no scan to go by, the region\'s pool ("all US houses"); the bags\'
   assert.equal(t.house, 'all US houses');
   assert.equal(t.at, Date.parse('2026-12-05T20:00:00Z') / 1000);
   assert.deepEqual(t.items.map(x => x[0]).sort(), [2589, 3719, 4306]);
-  assert.deepEqual(t.items.find(x => x[0] === 4306), [4306, 1600, 1700, 12.3]);
+  assert.deepEqual(t.items.find(x => x[0] === 4306), [4306, 1600, 1700]);
   assert.ok(!r.asked.some(u => u.includes('9999')), 'the soulbound one isn\'t asked for');
   // Within the hour: not asked again.
   const n = r.asked.length;
@@ -106,7 +106,7 @@ test('market: the AI sees each bag item\'s prices and which house', async () => 
   await r.mk.update(game(BAGS));
   const g = r.mk.enrich(game(BAGS));
   const silk = g.state.bags.items.find(x => x.id === 4306);
-  assert.deepEqual(silk.ah, { lowest: 1600, market: 1700, soldPerDay: 12 });
+  assert.deepEqual(silk.ah, { lowest: 1600, market: 1700 });
   assert.equal(g.state.bags.ahHouse, 'all US houses, from Forever AH');
   assert.equal(g.state.bags.items.find(x => x.id === 9999).ah, undefined);
 });

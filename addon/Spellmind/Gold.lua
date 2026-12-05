@@ -133,22 +133,22 @@ end
 
 -- The app's auction house prices (core/market/market.mjs, from Forever AH; the player, 2026-12-05):
 -- the slot's bridge.prices, kept through /reload (SpellmindDB.prices = { house, at, items = { [id] =
--- { min, market, soldPerDay } } }). Its house: "all US houses", or "your house (#110)" once found.
+-- { lowest, market } } }). Its house: "all US houses", or "your house (#110)" once found.
 function GL.TakePrices(p)
 	if type(p) ~= "table" or type(p.items) ~= "table" or not ns.db then return end
 	local items = {}
 	for _, r in ipairs(p.items) do
 		local id, m = type(r) == "table" and tonumber(r[1]), type(r) == "table" and tonumber(r[2])
-		if id and m and m > 0 then items[id] = { m, tonumber(r[3]) or 0, tonumber(r[4]) or 0 } end
+		if id and m and m > 0 then items[id] = { m, tonumber(r[3]) or 0 } end
 	end
 	ns.db.prices = { house = type(p.house) == "string" and p.house:sub(1, 40) or nil, at = tonumber(p.at), items = items }
 end
--- An item's price: { min, market, soldPerDay, house, at } or nil.
+-- An item's price: { min, market, house, at } or nil.
 function GL.Price(id)
 	local P = ns.db and type(ns.db.prices) == "table" and ns.db.prices
 	local e = P and type(P.items) == "table" and P.items[tonumber(id) or -1]
 	if type(e) ~= "table" then return nil end
-	return { min = e[1], market = (e[2] or 0) > 0 and e[2] or nil, sold = (e[3] or 0) > 0 and e[3] or nil, house = P.house, at = P.at }
+	return { min = e[1], market = (e[2] or 0) > 0 and e[2] or nil, house = P.house, at = P.at }
 end
 
 -- What the bags would fetch on the auction house: { total, list = { { name, n, copper } }, priced },
@@ -173,7 +173,8 @@ function GL.AHWorth()
 	for _, id in ipairs(order) do
 		local price = api and tonumber((ns.Try(api.GetAuctionPriceByItemID, GL.CALLER, id))) or nil
 		local app = GL.Price(id)
-		if (not price or price <= 0) and app then price = app.min end
+		-- The app's: its market value (the lowest listing can be an odd 1c one), else the lowest.
+		if (not price or price <= 0) and app then price = app.market or app.min end
 		if price and price > 0 then
 			local e = by[id]
 			e.copper = price * e.n

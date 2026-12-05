@@ -81,7 +81,9 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
         const id = row?.item?.item_id;
         const m = num(row?.current?.min_unit);
         if (!Number.isInteger(id) || m === null) continue;
-        out[id] = { m, v: num(row?.stats?.market_value), s: num(row?.stats?.sold_per_day), t: num(row?.stats?.trend_pct) };
+        // Not its sold_per_day: it counts what leaves the house, expired too (seen live: 52,509 Linen
+        // Cloth a day at a house with 19,421 listed).
+        out[id] = { m, v: num(row?.stats?.market_value) };
       }
     }
     return out;
@@ -170,11 +172,11 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
     } finally { busy = false; }
   }
 
-  // For the addon: { house, at (Unix seconds), items = { { id, min, market, soldPerDay } } }.
+  // For the addon: { house, at (Unix seconds), items = { { id, lowest, market (0: none) } } }.
   function table() {
     if (!house || setting() === 'off') return null;
     const items = [];
-    for (const [id, p] of prices) if (p.m !== null) items.push([id, Math.round(p.m), p.v === null ? 0 : Math.round(p.v), p.s === null ? 0 : Math.round(p.s * 10) / 10]);
+    for (const [id, p] of prices) if (p.m !== null) items.push([id, Math.round(p.m), p.v === null ? 0 : Math.round(p.v)]);
     const at = asOf ? Math.floor(Date.parse(asOf) / 1000) : null;
     return { house: house.label, at: Number.isFinite(at) ? at : null, items };
   }
@@ -185,7 +187,7 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
     const items = game.state.bags.items.map((it) => {
       const p = prices.get(it?.id);
       if (!p || p.m === null) return it;
-      return { ...it, ah: { lowest: Math.round(p.m), ...(p.v !== null ? { market: Math.round(p.v) } : {}), ...(p.s !== null ? { soldPerDay: Math.round(p.s) } : {}) } };
+      return { ...it, ah: { lowest: Math.round(p.m), ...(p.v !== null ? { market: Math.round(p.v) } : {}) } };
     });
     return { ...game, state: { ...game.state, bags: { ...game.state.bags, items, ahHouse: `${house.label}, from Forever AH` } } };
   }

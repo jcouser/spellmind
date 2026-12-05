@@ -104,15 +104,16 @@ test('Gold: the auction house worth from Auctionator\'s public API, soulbound an
 
 test('Gold: the app\'s auction house prices (Forever AH) without Auctionator, kept through a reload; the tooltip line', () => {
   const vm = session();
-  vm.run('NS.Gold.TakePrices({ house = "all US houses", at = 1765000000, items = { { 2318, 200, 260, 13.4 }, { 2589, 50, 0, 0.4 }, { 6948, 9999, 0, 0 }, "junk", { "x", 1 } } })');
+  vm.run('NS.Gold.TakePrices({ house = "all US houses", at = 1765000000, items = { { 2318, 200, 260 }, { 2589, 50, 0 }, { 6948, 9999, 0 }, "junk", { "x", 1 } } })');
   const ah = drawn(vm, 'gold').find(x => x.text === 'On the auction house');
-  assert.match(ah.right, /47s/, '20 Light Leather at 2s, 14 Linen Cloth at 50c');
+  assert.match(ah.right, /59s/, '20 Light Leather at its market 2s 60c, 14 Linen Cloth at its lowest 50c (no market value)');
   assert.match(ah.sub, /\(Forever AH, all US houses\)/, 'says where they\'re from');
   assert.equal(vm.evaluate('NS.db.prices.items[2318][1]'), '200', 'kept in SpellmindDB');
   const line = vm.evaluate('NS.Tooltip.AHLine(STUB.ItemLink(2318), { lines = {} })');
-  assert.match(line, /auction house 2s \(market 2s 60c\) · about 13 sold a day/);
+  assert.match(line, /auction house 2s 60c \(lowest 2s\)/, 'the market value first');
+  assert.doesNotMatch(line, /sold/);
   assert.match(line, /all US houses/);
-  assert.match(vm.evaluate('NS.Tooltip.AHLine(STUB.ItemLink(2589), { lines = {} })'), /auction house 50c · about 0.4 sold a day/, 'no market price: none shown');
+  assert.match(vm.evaluate('NS.Tooltip.AHLine(STUB.ItemLink(2589), { lines = {} })'), /auction house 50c \|/, 'no market value: the lowest alone');
   assert.equal(vm.evaluate('tostring(NS.Tooltip.AHLine("|Hitem:4306::::|h[Silk Cloth]|h", { lines = {} }))'), 'nil', 'not priced: no line');
   // Auctionator's scan first when there is one.
   vm.run('Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(_, id) return ({ [2318] = 300 })[id] end } } }');

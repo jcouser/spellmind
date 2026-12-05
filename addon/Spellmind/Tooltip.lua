@@ -253,20 +253,24 @@ local function Soulbound(data)
 	return false
 end
 
--- Sell advice: grey junk; gear that can't be used or is worse than what's worn (safe to sell when
--- it's soulbound, else "sell, or the auction house"). Nothing for an item worn now.
--- The auction house's price (the app's, from Forever AH; the player, 2026-12-05): "auction house: 16s
--- (market 18s) · about 13 sold a day", and which house, faintly. Not for what can't be sold there.
+-- The auction house's price (the app's, from Forever AH; the player, 2026-12-05): "auction house 18s
+-- (lowest 16s)", and which house, faintly. Its market value leads: the lowest listing can be one
+-- odd 1c one (seen live on the US pool). Forever AH's "sold per day" counts what leaves the house,
+-- expired too (52,509 Linen Cloth a day with 19,421 listed), so it isn't shown. Not for what can't
+-- be sold there.
 function T.AHLine(link, data)
 	if type(link) ~= "string" or not (ns.Gold and ns.Gold.Price) then return nil end
 	local id = tonumber(link:match("item:(%d+)"))
 	local p = id and ns.Gold.Price(id)
 	if not p or Soulbound(data) then return nil end
-	local bits = { "auction house " .. Money(p.min) }
-	if p.market and math.abs(p.market - p.min) >= math.max(1, p.min * 0.05) then bits[1] = bits[1] .. " (market " .. Money(p.market) .. ")" end
-	if p.sold then bits[#bits + 1] = "about " .. (p.sold >= 10 and math.floor(p.sold + 0.5) or (math.floor(p.sold * 10 + 0.5) / 10)) .. " sold a day" end
-	return T.PREFIX .. table.concat(bits, " · ") .. (p.house and (" |cff888888(" .. ns.Escape(p.house) .. ")|r") or "")
+	local main = p.market or p.min
+	local text = "auction house " .. Money(main)
+	if p.market and math.abs(p.market - p.min) >= math.max(1, p.market * 0.05) then text = text .. " (lowest " .. Money(p.min) .. ")" end
+	return T.PREFIX .. text .. (p.house and (" |cff888888(" .. ns.Escape(p.house) .. ")|r") or "")
 end
+
+-- Sell advice: grey junk; gear that can't be used or is worse than what's worn (safe to sell when
+-- it's soulbound, else "sell, or the auction house"). Nothing for an item worn now.
 
 function T.SellLine(link, data)
 	if type(link) ~= "string" then return nil end

@@ -93,7 +93,7 @@ test('market: no clear match, the pool still; picked by hand, that house; off, n
   assert.equal(picked.mk.table().house, 'Alliance Auction House (#110)');
   const off = rig({ setting: 'off' });
   assert.equal(await off.mk.update(game(BAGS)), false);
-  assert.equal(off.mk.table(), null);
+  assert.deepEqual(off.mk.table(), { off: true }, 'the addon drops what it kept');
   assert.equal(off.asked.length, 0, 'nothing asked');
   // Europe: its own pool.
   const eu = rig();

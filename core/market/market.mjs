@@ -173,8 +173,10 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
   }
 
   // For the addon: { house, at (Unix seconds), items = { { id, lowest, market (0: none) } } }.
+  // Off: { off: true }, so the addon drops the prices it kept.
   function table() {
-    if (!house || setting() === 'off') return null;
+    if (setting() === 'off') return { off: true };
+    if (!house) return null;
     const items = [];
     for (const [id, p] of prices) if (p.m !== null) items.push([id, Math.round(p.m), p.v === null ? 0 : Math.round(p.v)]);
     const at = asOf ? Math.floor(Date.parse(asOf) / 1000) : null;

@@ -135,6 +135,8 @@ end
 -- the slot's bridge.prices, kept through /reload (SpellmindDB.prices = { house, at, items = { [id] =
 -- { lowest, market } } }). Its house: "all US houses", or "your house (#110)" once found.
 function GL.TakePrices(p)
+	-- Turned off in the app: the kept ones go.
+	if type(p) == "table" and p.off == true and ns.db then ns.db.prices = nil return end
 	if type(p) ~= "table" or type(p.items) ~= "table" or not ns.db then return end
 	local items = {}
 	for _, r in ipairs(p.items) do

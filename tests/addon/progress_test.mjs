@@ -121,6 +121,9 @@ test('Gold: the app\'s auction house prices (Forever AH) without Auctionator, ke
   assert.match(ah2.right, /67s/, 'Light Leather at Auctionator\'s 3s, Linen still the app\'s 50c');
   assert.match(ah2.sub, /Auctionator's last scan/);
   assert.equal(vm.evaluate('NS.Gold.ScanPrice(2318)'), '300');
+  // Turned off in the app: the kept prices go.
+  vm.run('NS.Gold.TakePrices({ off = true })');
+  assert.equal(vm.evaluate('tostring(NS.db.prices)'), 'nil');
 });
 
 test('Gold: Auctionator without prices yet says to scan', () => {

@@ -296,6 +296,13 @@ local function Soulbound(data)
 	return false
 end
 
+-- Copper in the game's coin icons ("7 [g] 2 [s]"), as its price lines show it; letters without them.
+function T.Coins(copper)
+	local f = rawget(_G, "GetCoinTextureString") or (C_CurrencyInfo and C_CurrencyInfo.GetCoinTextureString)
+	local s = type(f) == "function" and ns.Try(f, copper)
+	return type(s) == "string" and s ~= "" and s or Money(copper)
+end
+
 -- How many in the stack the tooltip is for (the item's guid, as the game gives it for a bag slot),
 -- or 1.
 local function StackOf(data)
@@ -308,8 +315,8 @@ end
 
 -- The auction house's price (the app's, from Forever AH) as its own line, like Auctionator's
 -- "Auction" (the player, 2026-12-05: "best as its own line item similar to 'Auction'"): left
--- "Auction" in Spellmind's purple, right "18s (lowest 16s)"; holding Shift, the stack's ("Auction x20").
--- Its market value leads: the lowest listing can be one odd 1c one (seen live on the US pool).
+-- "Auction" in Spellmind's purple, right its market value; holding Shift, the stack's ("Auction x20").
+-- The market value: the lowest listing can be one odd 1c one (seen live on the US pool).
 -- Forever AH's "sold per day" counts what leaves the house, expired too (52,509 Linen Cloth a day
 -- with 19,421 listed), so it isn't shown. Not for what can't be sold there.
 -- → left, right, or nil.
@@ -319,10 +326,9 @@ function T.AHPrice(link, data)
 	local p = id and ns.Gold.Price(id)
 	if not p or Soulbound(data) then return nil end
 	local n = (type(IsShiftKeyDown) == "function" and IsShiftKeyDown()) and StackOf(data) or 1
-	local main = p.market or p.min
-	local right = Money(main * n)
-	if p.market and math.abs(p.market - p.min) >= math.max(1, p.market * 0.05) then right = right .. " |cff888888(lowest " .. Money(p.min * n) .. ")|r" end
-	return "Auction" .. (n > 1 and (" x" .. n) or ""), right
+	-- The market value only (the player, 2026-12-05: "lowest" made it long; the AI still gets both),
+	-- in coin icons like the game's other price lines.
+	return "Auction" .. (n > 1 and (" x" .. n) or ""), T.Coins(math.floor((p.market or p.min) * n + 0.5))
 end
 
 -- Sell advice: grey junk; gear that can't be used or is worse than what's worn (safe to sell when

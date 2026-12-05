@@ -111,14 +111,17 @@ test('Gold: the app\'s auction house prices (Forever AH) without Auctionator, ke
   assert.equal(vm.evaluate('NS.db.prices.items[2318][1]'), '200', 'kept in SpellmindDB');
   const ahp = (link, data = '{ lines = {} }') => Object.values(vm.json(`{ NS.Tooltip.AHPrice(${link}, ${data}) }`) || {});
   const line = ahp('STUB.ItemLink(2318)').join(' = ');
-  assert.match(line, /^Auction = 2s 60c .*\(lowest 2s\)/, 'its own line, the market value first');
+  assert.equal(line, 'Auction = 2s 60c', 'its own line, the market value alone');
+  vm.run('GetCoinTextureString = function(c) return "C" .. c end');
+  assert.equal(ahp('STUB.ItemLink(2318)')[1], 'C260', 'the game\'s coin icons when it has them');
+  vm.run('GetCoinTextureString = nil');
   assert.doesNotMatch(line, /sold/);
   assert.deepEqual(ahp('STUB.ItemLink(2589)'), ['Auction', '50c'], 'no market value: the lowest alone');
   assert.deepEqual(ahp('"|Hitem:4306::::|h[Silk Cloth]|h"'), [], 'not priced: no line');
   assert.deepEqual(ahp('STUB.ItemLink(2318)', '{ lines = { { leftText = "Soulbound" } } }'), [], 'soulbound: none');
   // Holding Shift: the stack's (its guid, as a bag slot's tooltip has it).
   vm.run('C_Item.GetItemLocation = function(g) return g == "G1" and { g = g } or nil end; C_Item.GetStackCount = function(loc) return 20 end; STUB.shift = true');
-  assert.match(ahp('STUB.ItemLink(2318)', '{ lines = {}, guid = "G1" }').join(' = '), /^Auction x20 = 52s .*\(lowest 40s\)/);
+  assert.match(ahp('STUB.ItemLink(2318)', '{ lines = {}, guid = "G1" }').join(' = '), /^Auction x20 = 52s$/);
   vm.run('STUB.shift = false');
   // On the tooltip itself.
   vm.run('STUB.ShowItem(GameTooltip, STUB.ItemLink(2318))');

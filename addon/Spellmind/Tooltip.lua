@@ -156,6 +156,15 @@ function T.Line(link, data)
 	if wornId == id then return nil end
 	local wornLink = ns.Try(GetInventoryItemLink, "player", slot)
 	if not wornLink then return nil end
+	-- A one-hand weapon, both hands filled: compared the best way to wear it (Gear.WeaponPlan), with
+	-- the off hand's, or with the main hand's moved to the off hand.
+	local plan = ns.Gear and ns.Gear.WeaponPlan and ns.Gear.WeaponPlan(link)
+	local where = ""
+	if plan and plan.vs and (plan.slot == 17 or plan.swap) then
+		wornLink = plan.vs
+		local moved = plan.swap and ns.State.Text(plan.swap:match("|h%[(.-)%]|h"), T.NAME_MAX)
+		where = plan.swap and (" (in your main hand, " .. ns.Escape(moved or "yours") .. " to your off hand)") or " (off hand)"
+	end
 	local a, b = ns.State.ItemStats(link), ns.State.ItemStats(wornLink)
 	local bits = {}
 	for _, st in ipairs(T.STATS) do
@@ -166,8 +175,8 @@ function T.Line(link, data)
 		end
 	end
 	local name = ns.State.Text(wornLink:match("|h%[(.-)%]|h"), T.NAME_MAX) or "item"
-	if #bits == 0 then return T.PREFIX .. "about the same as your " .. ns.Escape(name) end
-	return T.PREFIX .. table.concat(bits, ", ") .. " vs your " .. ns.Escape(name)
+	if #bits == 0 then return T.PREFIX .. "about the same as your " .. ns.Escape(name) .. where end
+	return T.PREFIX .. table.concat(bits, ", ") .. " vs your " .. ns.Escape(name) .. where
 end
 
 -- The focus part for an item linked in the chat box (milestone 6): what the AI needs to weigh it.
@@ -288,6 +297,12 @@ function T.SellLine(link, data)
 		return T.PREFIX .. (bound and "safe to sell: you can't use it" or "you can't use it: sell, or the auction house") .. each
 	end
 	if ns.Gear.Upgrade(link) then return nil end
+	-- A weapon: worse only when every way to wear it is (Gear.WeaponPlan).
+	local plan = ns.Gear.WeaponPlan and ns.Gear.WeaponPlan(link)
+	if plan then
+		if plan.gain >= 0 then return nil end
+		return T.PREFIX .. (bound and "safe to sell: worse than what you wear" or "worse than yours: sell, or the auction house") .. each
+	end
 	local worn
 	for _, s in ipairs(slots) do
 		local wl = ns.Try(GetInventoryItemLink, "player", s)

@@ -159,3 +159,35 @@ test('hovering a Gear tab row shows that item\'s tooltip: a reward by its link, 
   vm.run(`local r = SpellmindPanel.rows[${empty}]; GameTooltip:Hide(); r.scripts.OnEnter(r)`);
   assert.equal(vm.evaluate('tostring(GameTooltip.shown)'), 'false');
 });
+
+test('a main-hand weapon for a dual-wielder: compared with the main hand moved to the off hand too (the player, 2026-12-05: a main-hand axe was "worse than your dagger: safe to sell")', () => {
+  const vm = session();
+  // The rogue: a strong dagger in the main hand, a weaker sword in the off hand; a main-hand axe in the bags.
+  vm.run(`
+    STUB.itemStats[2218] = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 6.1, ITEM_MOD_AGILITY_SHORT = 7, ITEM_MOD_STAMINA_SHORT = 2 }
+    STUB.items[8010] = { "Cruel Sword", 3, 24, 19, "Weapon", "One-Handed Swords", 1, "INVTYPE_WEAPON", 135321, 900, 2, 7 }
+    STUB.itemStats[8010] = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 4.0, ITEM_MOD_ATTACK_POWER_SHORT = 12 }
+    STUB.items[8011] = { "Guerrilla Axe", 2, 30, 25, "Weapon", "One-Handed Axes", 1, "INVTYPE_WEAPONMAINHAND", 132392, 6396, 2, 0 }
+    STUB.itemStats[8011] = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 5.5, ITEM_MOD_AGILITY_SHORT = 3, ITEM_MOD_STAMINA_SHORT = 4 }
+    STUB.equipped[17] = { id = 8010, link = STUB.ItemLink(8010) }
+    NS.Gear.Forget()`);
+  const axe = 'STUB.ItemLink(8011)';
+  assert.equal(vm.evaluate(`tostring(NS.Gear.WeaponPlan(${axe}).swap ~= nil)`), 'true', 'the dagger moved over');
+  assert.equal(vm.evaluate(`tostring((NS.Gear.Upgrade(${axe})))`), '16', 'an upgrade, in the main hand');
+  const line = vm.evaluate(`NS.Tooltip.Line(${axe})`);
+  assert.match(line, /vs your Cruel Sword \(in your main hand, Craftsman's Dagger to your off hand\)/, line);
+  assert.equal(vm.evaluate(`tostring(NS.Tooltip.SellLine(${axe}, { lines = { { leftText = "Soulbound" } } }))`), 'nil', 'not "safe to sell"');
+  // A one-hander better than the off hand alone: compared with the off hand.
+  vm.run(`STUB.items[8012] = { "Fair Sword", 2, 24, 19, "Weapon", "One-Handed Swords", 1, "INVTYPE_WEAPON", 135321, 900, 2, 7 }
+    STUB.itemStats[8012] = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 5.0, ITEM_MOD_AGILITY_SHORT = 2 }
+    NS.Gear.Forget()`);
+  assert.equal(vm.evaluate('tostring((NS.Gear.Upgrade(STUB.ItemLink(8012))))'), '17', 'the off hand');
+  assert.match(vm.evaluate('NS.Tooltip.Line(STUB.ItemLink(8012))'), /vs your Cruel Sword \(off hand\)/);
+  // Not dual-wielding (nothing in the off hand but no weapon either, here a shield): the main hand alone, as before.
+  vm.run(`STUB.items[8013] = { "Buckler", 2, 24, 19, "Armor", "Shields", 1, "INVTYPE_SHIELD", 134955, 900, 4, 6 }
+    STUB.equipped[17] = { id = 8013, link = STUB.ItemLink(8013) }
+    NS.Gear.Forget()`);
+  assert.equal(vm.evaluate(`tostring((NS.Gear.Upgrade(${axe})))`), 'nil');
+  assert.match(vm.evaluate(`NS.Tooltip.Line(${axe})`), /vs your Craftsman's Dagger$/);
+  assert.match(vm.evaluate(`NS.Tooltip.SellLine(${axe}, { lines = { { leftText = "Soulbound" } } })`), /safe to sell: worse than what you wear/);
+});

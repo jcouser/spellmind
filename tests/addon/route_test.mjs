@@ -2047,6 +2047,16 @@ test('a quest 3 or more levels above you comes later in the route, said "hard fo
   assert.equal(vm.json('NS.R.route.hard[734]'), 18);
   const text = vm.evaluate(`(function() for _, s in ipairs(NS.R.route.stops) do for _, g in ipairs(s.goals) do if g.q == 734 then return NS.Route.StopText(s) end end end end)()`);
   assert.match(text, /\(level 18: hard for now\)/, text);
+  // Last, not just a little later (seen in game, 2026-12-05: still step 1, its strongbox 311 yards off).
+  assert.equal(at, ks.length - 1, `last: ${ks.join(' | ')}`);
+  // A plan kept from before (its order made without the rule): last too.
+  vm.run('local st = NS.R.route.stops; local s = table.remove(st); table.insert(st, 1, s)');
+  const now = () => Object.values(vm.json('(function() local o = {} for i, s in ipairs(NS.R.route.stops) do o[i] = s.key end return o end)()'));
+  assert.ok(now()[0].includes('turnin:734'), 'first in the old order');
+  vm.run('NS.Route.Build()');
+  assert.equal(vm.evaluate('tostring(NS.R.route.kept)'), 'true', 'the kept order');
+  const ks2 = now();
+  assert.equal(ks2.findIndex(k => k.includes('turnin:734')), ks2.length - 1, `last again: ${ks2.join(' | ')}`);
 });
 
 test('inside an objective\'s area, a pick up or turn-in still to do at that stop keeps the line: you\'re only "there" once only objectives are left (the player, 2026-12-01: in Tiger Mastery\'s circle, the line to Nesingwary\'s camp went)', () => {

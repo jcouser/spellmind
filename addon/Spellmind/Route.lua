@@ -1581,6 +1581,7 @@ function RT.Build()
 		route.shorter = saves >= RT.SHORTER_YARDS and math.floor(saves / 100 + 0.5) * 100 or nil
 		route.xp, route.low, route.ups, route.kxp, route.worth = RT.Worth(route.stops, start, here, level)
 		route.hard, route.late = RT.Hard(route.stops, level, log, route.low)
+		route.stops = RT.HardLast(route.stops, route.hard, here, rules)
 		RT.PlaceObjectives(route.stops, start, here)
 	else
 	route.stops = RT.Order(stops, start, here, rules)
@@ -1607,6 +1608,7 @@ function RT.Build()
 		if not RT.PlaceObjectives(route.stops, start, here, lowCost) then break end
 		route.stops = RT.Order(stops, start, here, rules, lowCost)
 	end
+	route.stops = RT.HardLast(route.stops, route.hard, here, rules)
 	end
 	-- Where you stand: a stop done on the spot (pick ups, quests ready to hand in) comes first, when no
 	-- rule holds it (the player, 2026-11-30: at the giver in Southshore, its turn-in was put after the
@@ -3366,6 +3368,38 @@ function RT.Hard(stops, level, log, low)
 	end
 	for q, ql in pairs(hard) do if ql then late[q] = true else hard[q] = nil end end
 	return hard, late
+end
+
+-- The hard ones last (seen in game, 2026-12-05: The Hidden Key's turn-in, level 37 at 33, stayed
+-- step 1: the strongbox was 311 yards away, and a dearer way there, RT.LOW_LATER, still left it the
+-- nearest). A stop with only hard quests' goals goes after the rest, with what must follow it; one
+-- with other goals too stays (you're there anyway). → the order.
+function RT.HardLast(order, hard, here, rules)
+	if not next(hard or {}) then return order end
+	local move = {}
+	for _, s in ipairs(order) do if RT.StopLow(s, hard) then move[s] = true end end
+	if not next(move) then return order end
+	local at = {}
+	for _, s in ipairs(order) do for _, g in ipairs(s.goals or {}) do at[RT.GoalKey(g)] = s end end
+	local grew = true
+	while grew do
+		grew = false
+		for _, r in ipairs(rules or {}) do
+			local a, b = at[r[1]], at[r[2]]
+			if a and b and move[a] and not move[b] then move[b] = true; grew = true end
+		end
+	end
+	local head, tail, placed = {}, {}, {}
+	for _, s in ipairs(order) do
+		if move[s] then tail[#tail + 1] = s
+		else
+			head[#head + 1] = s
+			for _, g in ipairs(s.goals or {}) do placed[RT.GoalKey(g)] = true end
+		end
+	end
+	if #head == 0 then return order end
+	for _, s in ipairs(RT.Order(tail, head[#head], here, rules or {}, nil, placed)) do head[#head + 1] = s end
+	return head
 end
 
 -- Skip the current step (the player's Next); Back brings the last one skipped back.

@@ -56,6 +56,7 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
   const prices = new Map(); // id → { m, v, s, t, at }
   let asOf = null, lastError = null, busy = false, lastAt = 0;
   let where = null; // the game's { region, faction }, for the window's choices
+  let lastBags = []; // the bags' items last seen ({ id, name, q, n }), for the window's Market tab
 
   // One request at a time (queued), GAP_MS apart; "server busy" tried again a few times.
   let queue = Promise.resolve();
@@ -170,6 +171,14 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
     if (setting() === 'off' || busy) return false;
     busy = true;
     try {
+      // The bags, summed by item, for the window.
+      const sum = new Map();
+      for (const it of bagItems(game)) {
+        const e = sum.get(it.id) || { id: it.id, name: typeof it.name === "string" ? it.name.slice(0, 80) : null, q: it.q ?? 1, n: 0 };
+        e.n += Number.isInteger(it.n) && it.n > 0 ? it.n : 1;
+        sum.set(it.id, e);
+      }
+      lastBags = [...sum.values()];
       const h = await choose(game);
       if (!h) return false;
       if (!house || house.key !== h.key) { prices.clear(); house = h; }
@@ -218,7 +227,15 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
   // the region's pool and the player's faction's own.
   function status() {
     return { on: setting() !== 'off', setting: setting(), house: house ? { label: house.label, kind: house.kind, key: house.key } : null,
-      priced: [...prices.values()].filter(p => p.m !== null).length, asOf, error: lastError, choices: choices() };
+      priced: [...prices.values()].filter(p => p.m !== null).length, asOf, error: lastError, choices: choices(), bags: bags() };
+  }
+  // The bags' items with their prices, worth most first (the window's Market tab).
+  function bags() {
+    return lastBags.map((b) => {
+      const p = prices.get(b.id);
+      const each = p && p.m !== null ? Math.round(p.v ?? p.m) : null;
+      return { ...b, each, lowest: p && p.m !== null ? Math.round(p.m) : null, worth: each === null ? null : each * b.n };
+    }).sort((a, b) => (b.worth ?? -1) - (a.worth ?? -1)).slice(0, 80);
   }
   function choices() {
     if (!houses || !where) return [];

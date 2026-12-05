@@ -101,6 +101,16 @@ test('the window\'s script parses, and every element it looks up is in the page 
   const html = fs.readFileSync(path.join(DESKTOP, 'renderer', 'index.html'), 'utf8');
   const ids = [...new Set([...js.matchAll(/\$\('([A-Za-z]+)'\)/g)].map(m => m[1]))];
   assert.deepEqual(ids.filter(id => !html.includes(`id="${id}"`)), []);
+  // The Market tab's script (market.js): the same, and loaded with app.js no name twice (both share
+  // the page's globals: a second "function fact" replaced app.js's).
+  const mk = fs.readFileSync(path.join(DESKTOP, 'renderer', 'market.js'), 'utf8');
+  assert.doesNotThrow(() => new Script(mk, { filename: 'market.js' }));
+  const mkIds = [...new Set([...mk.matchAll(/\$\('([A-Za-z]+)'\)/g)].map(m => m[1]))];
+  assert.deepEqual(mkIds.filter(id => !html.includes(`id="${id}"`)), []);
+  const names = src => new Set([...src.matchAll(/^(?:async )?function (\w+)|^(?:const|let|var) (\w+)/gm)].map(m => m[1] || m[2]));
+  const both = [...names(mk)].filter(n => names(js).has(n));
+  assert.deepEqual(both, [], 'declared in both scripts');
+  assert.ok(html.indexOf('src="app.js"') < html.indexOf('src="market.js"'), 'market.js after app.js');
 });
 
 test('a junction planted at AddOns\Spellmind is replaced by a real folder; what it pointed to is untouched (the security review)', async () => {

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Spellmind</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -13,10 +13,14 @@
       <h1>Spellmind</h1>
       <div class="sub" id="version"></div>
     </div>
+    <nav class="tabs" aria-label="Views">
+      <button id="tabHome" class="tab on" aria-pressed="true">Home</button>
+      <button id="tabMarket" class="tab" aria-pressed="false">Market</button>
+    </nav>
     <div class="pill" id="pill" role="status" aria-live="polite"><span class="dot"></span><span id="pillText">Starting…</span></div>
   </header>
 
-  <main>
+  <main id="homeView">
     <section class="card news" id="newsCard" hidden>
       <h2 id="newsTitle">What's new</h2>
       <div id="newsBody"></div>
@@ -184,7 +188,70 @@
     </section>
   </main>
 
+  <!-- The Market tab (market.js; core/market/browse.mjs): the auction house, from Forever AH. -->
+  <main id="marketView" hidden>
+    <section class="card">
+      <h2>Auction house</h2>
+      <div class="row">
+        <input id="mkSearch" type="text" class="grow" spellcheck="false" autocomplete="off" placeholder="Search items: silk cloth, mithril, recipe…">
+        <button id="mkGo">Search</button>
+      </div>
+      <p class="note" id="mkHouse"></p>
+      <ul class="mk-list" id="mkResults"></ul>
+    </section>
+
+    <section class="card" id="mkItemCard" hidden>
+      <div class="mk-head">
+        <img class="mk-icon big" id="mkItemIcon" alt="">
+        <div class="grow">
+          <h2 class="mk-name" id="mkItemName"></h2>
+          <div class="note" id="mkItemKind"></div>
+        </div>
+        <button id="mkItemClose" class="quiet">Close</button>
+      </div>
+      <dl class="facts" id="mkItemFacts"></dl>
+      <div class="mk-chart" id="mkChart"></div>
+      <p class="note" id="mkChartNote"></p>
+      <div class="row">
+        <label for="mkAddN">Want</label>
+        <input id="mkAddN" type="text" class="mk-n" value="1" inputmode="numeric" autocomplete="off">
+        <button id="mkAdd">Add to shopping list</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Your bags</h2>
+      <p class="note" id="mkBagsNote"></p>
+      <ul class="mk-list" id="mkBags"></ul>
+    </section>
+
+    <section class="card">
+      <h2>Deals</h2>
+      <div class="row">
+        <select id="mkDealMode" class="grow">
+          <option value="market">Under market value (items that sell)</option>
+          <option value="vendor">Under what a vendor pays</option>
+        </select>
+        <button id="mkDealsGo">Look</button>
+      </div>
+      <p class="note" id="mkDealsNote"></p>
+      <ul class="mk-list" id="mkDeals"></ul>
+    </section>
+
+    <section class="card">
+      <h2>Shopping list</h2>
+      <ul class="mk-list" id="mkList"></ul>
+      <div class="row">
+        <p class="note grow" id="mkListTotal">Add items from a search.</p>
+        <button id="mkListPrice" class="quiet">Price it</button>
+      </div>
+    </section>
+
+    <p class="note credit">Prices from Forever AH (forever-ah.com), from Blizzard's Battle.net API, about hourly. Spellmind sends it your searches and item numbers, never your character.</p>
+  </main>
+
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
   <script src="app.js"></script>
+  <script src="market.js"></script>
 </body>
 </html>

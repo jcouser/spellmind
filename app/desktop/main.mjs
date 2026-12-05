@@ -23,6 +23,8 @@ import { installAddon, addonState, looksLikeFlavor, flavorIn, findFlavorDirs, wo
 import { loadManifests, checkCustomUrl } from '../../core/ai/providers/index.mjs';
 import { createKeyStore } from '../../core/ai/security/keystore.mjs';
 import { createEgress } from '../../core/ai/security/egress.mjs';
+import { createBrowse, LIST_MAX } from '../../core/market/browse.mjs';
+import { MARKET_HOSTS } from '../../core/market/market.mjs';
 import { createSignIns } from '../../core/ai/signin/index.mjs';
 import { IDENTITY } from '../../core/identity.mjs';
 import { createUpdater } from './updater.mjs';
@@ -247,6 +249,18 @@ function sessionFor(m) {
   return sessions.get(m.id);
 }
 const PLAN = manifests.find(m => m.id === 'chatgpt');
+// The Market tab's prices (core/market/browse.mjs): Forever AH only.
+const browse = createBrowse({ fetch: createEgress({ allowHosts: () => new Set(MARKET_HOSTS) }).fetch, iconDir: path.join(DATA, 'icons') });
+async function marketHouse(cfg) {
+  const h = runStatus?.market?.house;
+  if (h && Number.isInteger(h.key)) return { key: h.key, label: h.label };
+  const list = await browse.houses();
+  const want = auctionHouse(cfg);
+  const picked = Number.isInteger(want) && list.find(x => x.key === want);
+  if (picked) return { key: picked.key, label: picked.label };
+  const pool = list.find(x => x.pool && x.region === 'us');
+  return pool ? { key: pool.key, label: `${pool.label} (until the game is seen)` } : null;
+}
 const aiSetup = createAISetup({ manifests, keystore, signInFor: sessionFor, fetchFor });
 let signingIn = null;
 
@@ -625,6 +639,32 @@ const CALLS = {
   // What's new, read: not shown again until the next version.
   // Which auction house's prices (core/market/market.mjs); again: find the player's house again (the
   // match kept in market.json forgotten).
+  // The Market tab (core/market/browse.mjs): one call, its op checked here. The house: the one the
+  // link found or was given (its status), else a picked one, else the US pool.
+  market: async (p) => {
+    const cfg = readConfig(DATA);
+    if (auctionHouse(cfg) === 'off') return { ok: false, error: 'market_off' };
+    const op = p?.op;
+    try {
+      if (op === 'icon') return { ok: true, url: await browse.icon(Number(p.id)) };
+      if (op === 'listSet') {
+        const list = (Array.isArray(p.list) ? p.list : []).filter(x => Number.isInteger(x?.id) && x.id > 0 && Number.isInteger(x?.n) && x.n > 0 && x.n <= 10000)
+          .slice(0, LIST_MAX).map(x => ({ id: x.id, n: x.n, name: typeof x.name === 'string' ? x.name.slice(0, 80) : null, q: Number.isInteger(x.q) ? x.q : 1 }));
+        writeConfig(DATA, { ...cfg, marketList: list });
+        return { ok: true, list };
+      }
+      if (op === 'listGet') return { ok: true, list: Array.isArray(cfg.marketList) ? cfg.marketList : [] };
+      const house = await marketHouse(cfg);
+      if (!house) return { ok: false, error: 'market_failed', detail: 'No auction house to look at yet.' };
+      if (op === 'search') return { ok: true, house, results: await browse.search(p.q) };
+      if (op === 'item') return { ok: true, house, ...(await browse.item(house.key, Number(p.id))) };
+      if (op === 'deals') return { ok: true, house, ...(await browse.deals(house.key, p.mode)) };
+      if (op === 'shopping') return { ok: true, house, ...(await browse.shopping(house.key, Array.isArray(cfg.marketList) ? cfg.marketList : [])) };
+      return { ok: false, error: 'bad_op' };
+    } catch (e) {
+      return { ok: false, error: 'market_failed', detail: `Couldn't reach Forever AH (${String(e?.message || e).slice(0, 60)}). Try again in a minute.` };
+    }
+  },
   setAuctionHouse: async (p) => {
     const r = applyAuctionHouse(readConfig(DATA), p?.house);
     if (!r.ok) return r;

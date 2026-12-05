@@ -308,6 +308,8 @@ function draw(s) {
     return li;
   }) : [Object.assign(document.createElement('li'), { className: 'empty', textContent: 'Nothing yet this session.' })];
   $('activity').replaceChildren(...list);
+  // The Market tab (market.js) sees each status too.
+  if (typeof marketDraw === 'function') marketDraw(s);
 }
 
 // The last failure of each setup box, shown in it until the next try (the review: a toast gone in 9 s

@@ -237,6 +237,26 @@ function draw(s) {
     }[w] || '';
   }
 
+  // The auction house (core/market/market.mjs): where its prices come from, and how they're doing.
+  const mk = s.run?.market || null;
+  const ahSet = s.ah === undefined ? 'auto' : s.ah;
+  const houses = (mk?.choices || []).filter(h => !h.pool);
+  const pool = (mk?.choices || []).find(h => h.pool);
+  const ahOpts = [
+    { value: 'auto', label: 'Your house (found from Auctionator\'s scan)' },
+    { value: 'all', label: pool ? pool.label : 'All your region\'s houses' },
+    ...houses.map(h => ({ value: String(h.key), label: h.label })),
+    { value: 'off', label: 'Off: no auction house prices' },
+  ];
+  if (typeof ahSet === 'number' && !houses.some(h => h.key === ahSet)) ahOpts.splice(2, 0, { value: String(ahSet), label: `House ${ahSet}` });
+  if (document.activeElement !== $('ahHouse')) options($('ahHouse'), ahOpts, String(ahSet));
+  $('ahAgain').hidden = !(ahSet === 'auto' && mk?.house?.kind === 'found');
+  $('ahLine').textContent = ahSet === 'off' ? 'Off.'
+    : !s.run ? 'Prices are looked up while the link runs.'
+      : mk?.error && !mk.priced ? `Couldn't reach Forever AH (${mk.error}). It tries again within the hour.`
+        : mk?.house ? `${mk.priced} item${mk.priced === 1 ? '' : 's'} priced from ${mk.house.label}${mk.asOf ? ` (prices of ${new Date(mk.asOf).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })})` : ''}.${ahSet === 'auto' && mk.house.kind === 'all' ? ' Your own house isn\'t found yet: it needs Auctionator\'s prices for 3 or more of your items.' : ''}`
+          : 'Waiting for the game: prices come a few seconds after you log in.';
+
   // WoW.
   $('wowFolder').textContent = s.wow.folder || 'Not picked yet';
   $('chooseWow').textContent = s.wow.folder ? 'Change' : 'Pick the folder';
@@ -381,6 +401,11 @@ $('searchWith').addEventListener('change', (e) => act(null, () => sm.setAI({ sea
 $('saveBrave').addEventListener('click', () => act($('saveBrave'), () => { const key = $('braveKey').value; $('braveKey').value = ''; return sm.saveSearchKey({ key }); }, 'Brave key saved.'));
 $('removeBrave').addEventListener('click', () => act($('removeBrave'), () => sm.removeSearchKey(), 'Brave key removed.'));
 $('saveSearx').addEventListener('click', () => act($('saveSearx'), () => sm.setAI({ searxng: $('searxngUrl').value.trim() || null }), 'Saved.'));
+$('ahHouse').addEventListener('change', (e) => {
+  const v = e.target.value;
+  act(null, () => sm.setAuctionHouse({ house: /^\d+$/.test(v) ? Number(v) : v }), 'Saved.');
+});
+$('ahAgain').addEventListener('click', () => act($('ahAgain'), () => sm.setAuctionHouse({ house: 'auto', again: true }), 'Looking for your house again.'));
 $('chooseWow').addEventListener('click', () => act($('chooseWow'), () => sm.chooseWow(), 'Folder saved.', { box: 'wowErr' }));
 // A first install says what's next; an update with WoW open says /reload (r.note).
 $('installAddon').addEventListener('click', () => {

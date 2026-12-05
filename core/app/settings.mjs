@@ -69,3 +69,14 @@ export function applyAI(cfg = {}, change = {}, manifests = loadManifests()) {
   }
   return { ok: true, cfg: next };
 }
+
+// Which auction house's prices (core/market/market.mjs): 'auto' (find the player's own), 'all' (the
+// region's pool), a house's key, or 'off'. → { ok, cfg } | { ok: false, error }
+export function applyAuctionHouse(cfg = {}, house) {
+  const ok = house === 'auto' || house === 'all' || house === 'off' || (Number.isInteger(house) && house > 0 && house < 1e6);
+  if (!ok) return { ok: false, error: 'bad_house' };
+  const next = { ...cfg };
+  if (house === 'auto') delete next.ahHouse; else next.ahHouse = house;
+  return { ok: true, cfg: next };
+}
+export const auctionHouse = (cfg = {}) => (cfg.ahHouse === undefined ? 'auto' : cfg.ahHouse);

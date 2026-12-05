@@ -1,0 +1,213 @@
+// Auction house prices (the player, 2026-12-05: "auction price as a tooltip … a light version of
+// BootyBayBroker"): from Forever AH (forever-ah.com), a free, read-only API of WoW: Forever's auction
+// houses, refreshed about hourly from Blizzard's Battle.net API. Credit "Forever AH" and Blizzard's
+// Battle.net API; about one request a second at most, cached (its own terms).
+//
+// Which house: Forever AH names houses by faction and a number only ("Alliance Auction House (#110)"),
+// never by realm, so nobody can say which is theirs (the player: "I don't know how anyone would know
+// what their actual auction house number is"). Spellmind starts with the region's pool ("All Auction
+// Houses"), then finds the player's own: their faction's houses' prices against Auctionator's last
+// scan of their own (the bag items' scan prices, sent by the addon), the closest match kept. The
+// player can pick one in the app instead. The realm is never read.
+//
+//   createMarket({ fetch, file, now, log, setting }) → {
+//     update(game): refresh what the game's bags need (and find the house), → true when prices changed
+//     table(): the slot's bridge.prices for the addon, or null
+//     enrich(game): the game data with each bag item's prices, for the AI
+//     status(): what the app's window shows, with the houses it can pick from
+//     forget(): find the player's house again
+//   }
+//   setting(): 'auto' | 'all' | a house_key (number) | 'off'
+import fs from 'node:fs';
+
+export const FAH = 'https://forever-ah.com';
+export const MARKET_HOSTS = ['forever-ah.com'];
+export const REFRESH_MS = 60 * 60 * 1000; // an item's price kept this long (Forever AH: about hourly)
+export const GAP_MS = 1100; // between two requests (Forever AH: about one a second)
+export const IDS_PER_REQUEST = 50;
+export const ITEMS_MAX = 200; // prices kept and sent
+export const HOUSES_MS = 24 * 60 * 60 * 1000; // the house list, kept a day
+export const DETECT_MIN = 3; // items priced both in the scan and at a house, to compare them
+export const DETECT_CLOSE = 0.25; // the best house's typical difference at most this (log ratio, about 28%)
+export const DETECT_CLEAR = 0.7; // and this much below the next best's
+export const DETECT_RETRY_MS = 6 * 60 * 60 * 1000; // a match not found: tried again after this
+// WoW's GetCurrentRegion(): 1 Americas, 2 Korea, 3 Europe, 4 Taiwan.
+export const REGIONS = { 1: 'us', 2: 'kr', 3: 'eu', 4: 'tw' };
+
+const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
+const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+export function createMarket({ fetch, file = null, now = Date.now, log = () => {}, setting = () => 'auto', sleep = (ms) => new Promise(r => setTimeout(r, ms)) } = {}) {
+  // Saved: the house found for each region and faction ({ "us:Alliance": { key, at } }), and when a
+  // search found none.
+  let saved = { found: {}, tried: {} };
+  if (file) { try { const s = JSON.parse(fs.readFileSync(file, 'utf8')); if (isObj(s)) saved = { found: isObj(s.found) ? s.found : {}, tried: isObj(s.tried) ? s.tried : {} }; } catch { /* none yet */ } }
+  const save = () => { if (!file) return; try { fs.writeFileSync(file, JSON.stringify(saved)); } catch (e) { log('market-save-failed', { code: e?.code || 'error' }); } };
+
+  let houses = null, housesAt = 0;
+  let house = null; // { key, label, kind: 'all' | 'found' | 'picked' }
+  const prices = new Map(); // id → { m, v, s, t, at }
+  let asOf = null, lastError = null, busy = false, lastAt = 0;
+  let where = null; // the game's { region, faction }, for the window's choices
+
+  // One request at a time, GAP_MS apart.
+  async function get(path) {
+    const wait = lastAt + GAP_MS - now();
+    if (wait > 0) await sleep(wait);
+    lastAt = now();
+    let res;
+    try { res = await fetch(`${FAH}${path}`, { headers: { accept: 'application/json' }, redirect: 'manual' }); } catch (e) { throw new Error(`network: ${e?.message || e}`); }
+    if (!res.ok) throw new Error(`status ${res.status}`);
+    return res.json();
+  }
+  async function houseList() {
+    if (houses && now() - housesAt < HOUSES_MS) return houses;
+    const list = await get('/v1/houses');
+    houses = Array.isArray(list) ? list.filter(h => isObj(h) && Number.isInteger(h.house_key)) : [];
+    housesAt = now();
+    return houses;
+  }
+  const pool = (list, region) => list.find(h => h.region === region && h.house_type === 'unified');
+  const ofFaction = (list, region, faction) => list.filter(h => h.region === region && h.house_type === 'real' && String(h.name || '').toLowerCase().startsWith(String(faction || '').toLowerCase()));
+  const regionName = r => String(r || '').toUpperCase();
+
+  // Prices of ids at a house: { id → { m, v, s, t } }.
+  async function market(key, ids) {
+    const out = {};
+    for (let i = 0; i < ids.length; i += IDS_PER_REQUEST) {
+      const j = await get(`/v1/houses/${key}/market?ids=${ids.slice(i, i + IDS_PER_REQUEST).join(',')}`);
+      if (j?.as_of) asOf = j.as_of;
+      for (const row of Array.isArray(j?.rows) ? j.rows : []) {
+        const id = row?.item?.item_id;
+        const m = num(row?.current?.min_unit);
+        if (!Number.isInteger(id) || m === null) continue;
+        out[id] = { m, v: num(row?.stats?.market_value), s: num(row?.stats?.sold_per_day), t: num(row?.stats?.trend_pct) };
+      }
+    }
+    return out;
+  }
+
+  // The bag items to price (not soulbound, not grey), and those with a scan price from Auctionator.
+  function bagItems(game) {
+    const items = game?.state?.bags?.items;
+    return (Array.isArray(items) ? items : []).filter(it => Number.isInteger(it?.id) && !it.bound && (it.q ?? 1) > 0);
+  }
+
+  // The player's own house, from their scan: each of their faction's houses against it.
+  async function detect(list, region, faction, items) {
+    const id = `${region}:${faction}`;
+    if (saved.found[id]) return saved.found[id].key;
+    if (saved.tried[id] && now() - saved.tried[id] < DETECT_RETRY_MS) return null;
+    const scanned = items.filter(it => num(it.scan) > 0);
+    if (scanned.length < DETECT_MIN) return null;
+    const candidates = ofFaction(list, region, faction);
+    if (!candidates.length) return null;
+    const ids = scanned.map(it => it.id).slice(0, IDS_PER_REQUEST);
+    const scores = [];
+    for (const h of candidates) {
+      const p = await market(h.house_key, ids);
+      const diffs = scanned.filter(it => p[it.id]?.m > 0).map(it => Math.abs(Math.log(it.scan / p[it.id].m))).sort((a, b) => a - b);
+      if (diffs.length >= DETECT_MIN) scores.push({ key: h.house_key, n: diffs.length, d: diffs[Math.floor(diffs.length / 2)] });
+    }
+    scores.sort((a, b) => a.d - b.d);
+    const [best, next] = scores;
+    saved.tried[id] = now();
+    if (best && best.d <= DETECT_CLOSE && (!next || best.d <= next.d * DETECT_CLEAR)) {
+      saved.found[id] = { key: best.key, at: now() };
+      log('market-house-found', { region, faction, key: best.key, items: best.n });
+      save();
+      return best.key;
+    }
+    log('market-house-not-found', { region, faction, houses: scores.length });
+    save();
+    return null;
+  }
+
+  async function choose(game) {
+    const list = await houseList();
+    const region = REGIONS[game?.state?.char?.region] || null;
+    const faction = game?.state?.char?.faction || null;
+    if (region) where = { region, faction };
+    const want = setting();
+    const byKey = (k) => list.find(h => h.house_key === k);
+    if (Number.isInteger(want) && byKey(want)) {
+      const h = byKey(want);
+      return { key: h.house_key, label: `${h.name} (#${h.house_id})`, kind: 'picked' };
+    }
+    if (!region) return null;
+    const all = pool(list, region);
+    if (want === 'auto' && faction) {
+      const k = await detect(list, region, faction, bagItems(game));
+      const h = k && byKey(k);
+      if (h) return { key: h.house_key, label: `your house (#${h.house_id})`, kind: 'found' };
+    }
+    return all ? { key: all.house_key, label: `all ${regionName(region)} houses`, kind: 'all' } : null;
+  }
+
+  async function update(game) {
+    if (setting() === 'off' || busy) return false;
+    busy = true;
+    try {
+      const h = await choose(game);
+      if (!h) return false;
+      if (!house || house.key !== h.key) { prices.clear(); house = h; }
+      house.label = h.label;
+      const stale = bagItems(game).map(it => it.id).filter((id, i, a) => a.indexOf(id) === i)
+        .filter(id => !prices.has(id) || now() - prices.get(id).at > REFRESH_MS);
+      if (!stale.length) return false;
+      const got = await market(house.key, stale);
+      const at = now();
+      for (const id of stale) prices.set(id, got[id] ? { ...got[id], at } : { m: null, at });
+      // The newest ITEMS_MAX kept.
+      while (prices.size > ITEMS_MAX) prices.delete(prices.keys().next().value);
+      lastError = null;
+      log('market-prices', { house: house.kind, items: stale.length, priced: Object.keys(got).length });
+      return true;
+    } catch (e) {
+      lastError = String(e?.message || e).slice(0, 120);
+      log('market-error', { error: lastError });
+      return false;
+    } finally { busy = false; }
+  }
+
+  // For the addon: { house, at (Unix seconds), items = { { id, min, market, soldPerDay } } }.
+  function table() {
+    if (!house || setting() === 'off') return null;
+    const items = [];
+    for (const [id, p] of prices) if (p.m !== null) items.push([id, Math.round(p.m), p.v === null ? 0 : Math.round(p.v), p.s === null ? 0 : Math.round(p.s * 10) / 10]);
+    const at = asOf ? Math.floor(Date.parse(asOf) / 1000) : null;
+    return { house: house.label, at: Number.isFinite(at) ? at : null, items };
+  }
+
+  // For the AI: each bag item's prices beside it (copper), and which house.
+  function enrich(game) {
+    if (!house || !game?.state?.bags?.items || setting() === 'off') return game;
+    const items = game.state.bags.items.map((it) => {
+      const p = prices.get(it?.id);
+      if (!p || p.m === null) return it;
+      return { ...it, ah: { lowest: Math.round(p.m), ...(p.v !== null ? { market: Math.round(p.v) } : {}), ...(p.s !== null ? { soldPerDay: Math.round(p.s) } : {}) } };
+    });
+    return { ...game, state: { ...game.state, bags: { ...game.state.bags, items, ahHouse: `${house.label}, from Forever AH` } } };
+  }
+
+  // What the window shows, with the houses it offers to pick from (once the game's region is known):
+  // the region's pool and the player's faction's own.
+  function status() {
+    return { on: setting() !== 'off', setting: setting(), house: house ? { label: house.label, kind: house.kind, key: house.key } : null,
+      priced: [...prices.values()].filter(p => p.m !== null).length, asOf, error: lastError, choices: choices() };
+  }
+  function choices() {
+    if (!houses || !where) return [];
+    const { region, faction } = where;
+    return houses.filter(h => h.region === region && (h.house_type === 'unified' || !faction || ofFaction([h], region, faction).length))
+      .map(h => ({ key: h.house_key, pool: h.house_type === 'unified', label: h.house_type === 'unified' ? `All ${regionName(region)} houses` : `${h.name} (#${h.house_id})` }));
+  }
+  // Find the player's house again (the window's "Find my house": a wrong match, or a move).
+  function forget() {
+    if (!where) return;
+    const id = `${where.region}:${where.faction}`;
+    delete saved.found[id]; delete saved.tried[id]; save();
+    if (house?.kind === 'found') { house = null; prices.clear(); }
+  }
+  return { update, table, enrich, status, forget };
+}

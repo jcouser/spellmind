@@ -52,7 +52,8 @@ const strList = max => v => Array.isArray(v) && v.length <= max && v.every(str);
 const LOC = { map: int, zone: str, sub: str, x: num, y: num };
 const NODE = { id: int, name: str, r: int, max: int };
 const GEAR_ITEM = { slot: intIn(0, 19), id: int, name: str, q: intIn(0, 8), ilvl: num, sub: str, ench: num, st: numMap, dur: numPair };
-const BAG_ITEM = { id: int, name: str, q: intIn(0, 8), n: int, ilvl: num, sub: str, equip: str, st: numMap, bound: bool };
+// scan: Auctionator's last scan price (copper), for the app to find the player's auction house (core/market).
+const BAG_ITEM = { id: int, name: str, q: intIn(0, 8), n: int, ilvl: num, sub: str, equip: str, st: numMap, bound: bool, scan: num };
 const SPELL = { name: str, rank: int, passive: bool };
 const NEXT_SPELL = { name: str, rank: int, level: int };
 const TRAIN_DUE = { name: str, rank: int, cost: num };
@@ -81,7 +82,8 @@ const ADV_GOLD = { sessionNet: num, todayNet: num, costs: strList(6), costsTotal
 const ADV_ROUTE = { zone: str, mode: str, leftOut: strList(6), fasterIn: str, plan: strList(3), followingPlan: bool, step: int, of: int, steps: strList(10), later: strList(6), waiting: strList(6), dungeonQuests: strList(6), xpPerHour: int, minutesToLevel: int, routeXpPerHour: int, killSeconds: int, questMinutes: int, skipped: int, headingTo: str, classQuest: str };
 const ADV_ZONE = { zone: str, here: bool, toPickUp: int, opensAfter: int, inLog: int, xpPerHour: int, levels: str, minutesAway: num, via: str };
 const SHAPES = {
-  char: { class: str, classFile: str, race: str, raceFile: str, faction: str, level: int, xp: num, xpMax: num, rested: num, resting: bool, money: num, loc: shape(LOC) },
+  // region: WoW's GetCurrentRegion() (1 Americas, 2 Korea, 3 Europe, 4 Taiwan): which auction houses (core/market). Never the realm.
+  char: { class: str, classFile: str, race: str, raceFile: str, faction: str, region: intIn(1, 9), level: int, xp: num, xpMax: num, rested: num, resting: bool, money: num, loc: shape(LOC) },
   stats: { hp: num, mana: num, str: num, agi: num, sta: num, int: num, spi: num, armor: num, ap: num, rap: num, crit: num, rcrit: num, scrit: num, dodge: num, parry: num, block: num, res: numMap },
   talents: { spec: str, role: str, spent: int, unspent: int, nodes: list(NODE, LIST_MAX.nodes), guide: shape(GUIDE) },
   spells: { tabs: list(SPELL_TAB, LIST_MAX.spellTabs), next: list(NEXT_SPELL, LIST_MAX.nextSpells), trainer: shape(TRAINER) },

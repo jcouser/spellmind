@@ -1,6 +1,6 @@
 # Privacy
 
-Spellmind has no account. What leaves your PC goes to the AI you chose, only when you ask it something; the app's check for a new version on GitHub; and, with the app, the ground you walk for shared roads, which you can turn off ([below](#shared-roads)). The Spellmind authors receive nothing else: no telemetry, no analytics, no crash reports.
+Spellmind has no account. What leaves your PC goes to the AI you chose, only when you ask it something; the app's check for a new version on GitHub; the item numbers of your bags' items, to look up auction house prices ([below](#auction-house-prices)); and, with the app, the ground you walk for shared roads, which you can turn off ([below](#shared-roads)). The Spellmind authors receive nothing else: no telemetry, no analytics, no crash reports.
 
 ## What the addon reads in the game
 
@@ -25,6 +25,7 @@ What your character is and has, so the panel and your AI can give advice that fi
 | A request for the newest version (no data about you or the game) | GitHub, this repository's releases page | 30 s after the app starts, then every 6 hours, while "Check for new versions of Spellmind" is on (it is by default) |
 | The ground you walked: squares of the world (8 yards each), which way you crossed each and whether you swam it, under a random id the app made (see [Shared roads](#shared-roads)) | The Spellmind roads server, run by the Spellmind authors on Cloudflare | When you close WoW (at most every 30 minutes), and otherwise about once a day while the app runs, while "Share the ground I walk" (the Route tab) is on (it is by default). Only what's new; nothing when there's nothing new |
 | A request for the shared roads (no data about you or the game) | The same server | Every 6 hours while the app runs, and when you click "Check shared roads now" |
+| Item numbers (your bags' items that can be sold, not soulbound) and an auction house's number (see [Auction house prices](#auction-house-prices)) | **Forever AH** (forever-ah.com), a free, public price site for WoW: Forever | A few seconds after your bags change, and every hour, while the app runs and "Prices from" (the app's Auction house section) isn't Off. Each item at most once an hour |
 
 Your AI's own privacy policy covers what it does with your messages. If you sign in with a ChatGPT plan, OpenAI's terms for that plan apply.
 
@@ -40,6 +41,14 @@ The route follows the roads players walk, so every player's route gets better as
 - **Kept:** 90 days, then dropped.
 - **Off:** "Share the ground I walk" on the Route tab. With it off on every account on your PC, the app sends nothing more and deletes what it sent before.
 - **The server** is a Cloudflare Worker that stores uploads and serves the roads; it keeps no IP addresses. Cloudflare's own privacy policy covers the connection. Its code is in [server/roads](../server/roads).
+
+## Auction house prices
+
+The app looks up auction house prices for your bags' items at [Forever AH](https://forever-ah.com), which reads WoW: Forever's auction houses from Blizzard's Battle.net API about hourly. The tooltips, the Gold tab and your AI use them.
+
+- **Sent:** item numbers and which house, nothing else: not your character, not your realm, not your gold.
+- **Which house:** WoW: Forever numbers its houses, it doesn't name them by realm. The app starts with your region's pool ("all US houses"), then finds your own by comparing your faction's houses' prices with Auctionator's last scan of yours, if you use Auctionator. The match is kept in `%APPDATA%Spellmindmarket.json`. You can pick a house, or turn it off, under "Prices from" in the app.
+- Forever AH's own terms and privacy cover the connection.
 
 ## What stays on your PC
 

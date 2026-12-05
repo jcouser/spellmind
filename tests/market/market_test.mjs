@@ -1,0 +1,135 @@
+// Auction house prices from Forever AH (core/market/market.mjs; the player, 2026-12-05).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createMarket, REFRESH_MS } from '../../core/market/market.mjs';
+
+const HOUSES = [
+  { house_key: 17, region: 'us', house_id: 0, name: 'All Auction Houses', house_type: 'unified' },
+  { house_key: 2, region: 'us', house_id: 110, name: 'Alliance Auction House', house_type: 'real' },
+  { house_key: 3, region: 'us', house_id: 111, name: 'Alliance Auction House', house_type: 'real' },
+  { house_key: 5, region: 'us', house_id: 113, name: 'Horde Auction House', house_type: 'real' },
+  { house_key: 33, region: 'eu', house_id: 0, name: 'All Auction Houses', house_type: 'unified' },
+];
+// Each house's lowest prices (copper) by item.
+const PRICES = {
+  17: { 2589: 30, 4306: 1600, 3719: 1125 },
+  2: { 2589: 100, 4306: 4000, 3719: 3000 }, // far from the scan
+  3: { 2589: 28, 4306: 1550, 3719: 1100 }, // the player's own: close to their scan
+  5: { 2589: 31, 4306: 1700, 3719: 1150 },
+};
+function rig({ setting = 'auto', file = null } = {}) {
+  let t = 1_000_000;
+  const asked = [];
+  const fetch = async (url) => {
+    asked.push(String(url));
+    const u = new URL(url);
+    const json = (o) => ({ ok: true, json: async () => o });
+    if (u.pathname === '/v1/houses') return json(HOUSES);
+    const m = u.pathname.match(/^\/v1\/houses\/(\d+)\/market$/);
+    if (m) {
+      const ids = u.searchParams.get('ids').split(',').map(Number);
+      const p = PRICES[m[1]] || {};
+      return json({ as_of: '2026-12-05T20:00:00Z', rows: ids.filter(id => p[id]).map(id => ({ item: { item_id: id }, current: { min_unit: p[id] }, stats: { market_value: p[id] + 100, sold_per_day: 12.34, trend_pct: 1 } })) });
+    }
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+  const mk = createMarket({ fetch, file, now: () => t, setting: () => setting, sleep: async (ms) => { t += ms; } });
+  return { mk, asked, tick: (ms) => { t += ms; } };
+}
+const game = (items, char = { faction: 'Alliance', region: 1 }) => ({ state: { char, bags: { items } } });
+const BAGS = [
+  { id: 2589, name: 'Linen Cloth', q: 1, n: 20 },
+  { id: 4306, name: 'Silk Cloth', q: 1, n: 5 },
+  { id: 3719, name: "Hillman's Cloak", q: 2, n: 1 },
+  { id: 9999, name: 'Bound Thing', q: 2, n: 1, bound: true },
+];
+
+test('market: no scan to go by, the region\'s pool ("all US houses"); the bags\' items priced, soulbound left out', async () => {
+  const r = rig();
+  assert.equal(await r.mk.update(game(BAGS)), true);
+  const t = r.mk.table();
+  assert.equal(t.house, 'all US houses');
+  assert.equal(t.at, Date.parse('2026-12-05T20:00:00Z') / 1000);
+  assert.deepEqual(t.items.map(x => x[0]).sort(), [2589, 3719, 4306]);
+  assert.deepEqual(t.items.find(x => x[0] === 4306), [4306, 1600, 1700, 12.3]);
+  assert.ok(!r.asked.some(u => u.includes('9999')), 'the soulbound one isn\'t asked for');
+  // Within the hour: not asked again.
+  const n = r.asked.length;
+  assert.equal(await r.mk.update(game(BAGS)), false);
+  assert.equal(r.asked.length, n);
+  r.tick(REFRESH_MS + 1);
+  assert.equal(await r.mk.update(game(BAGS)), true, 'an hour on: again');
+});
+
+test('market: the player\'s own house found from Auctionator\'s scan, among their faction\'s, and kept', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-market-'));
+  const file = path.join(dir, 'market.json');
+  const scanned = BAGS.map(it => ({ ...it, scan: { 2589: 27, 4306: 1500, 3719: 1080 }[it.id] }));
+  const r = rig({ file });
+  await r.mk.update(game(scanned));
+  assert.equal(r.mk.table().house, 'your house (#111)');
+  assert.deepEqual(r.mk.table().items.find(x => x[0] === 4306).slice(0, 2), [4306, 1550], 'its prices');
+  assert.ok(!r.asked.some(u => u.includes('/houses/5/')), 'not the other faction\'s');
+  // Kept for next time.
+  const again = rig({ file });
+  await again.mk.update(game(BAGS));
+  assert.equal(again.mk.table().house, 'your house (#111)');
+});
+
+test('market: no clear match, the pool still; picked by hand, that house; off, nothing', async () => {
+  // A scan close to both Alliance houses' prices: no clear winner.
+  const PR = { ...PRICES };
+  PRICES[2] = { ...PRICES[3] };
+  try {
+    const r = rig();
+    await r.mk.update(game(BAGS.map(it => ({ ...it, scan: { 2589: 27, 4306: 1500, 3719: 1080 }[it.id] }))));
+    assert.equal(r.mk.table().house, 'all US houses');
+  } finally { Object.assign(PRICES, PR); }
+  const picked = rig({ setting: 2 });
+  await picked.mk.update(game(BAGS));
+  assert.equal(picked.mk.table().house, 'Alliance Auction House (#110)');
+  const off = rig({ setting: 'off' });
+  assert.equal(await off.mk.update(game(BAGS)), false);
+  assert.equal(off.mk.table(), null);
+  assert.equal(off.asked.length, 0, 'nothing asked');
+  // Europe: its own pool.
+  const eu = rig();
+  await eu.mk.update(game(BAGS, { faction: 'Horde', region: 3 }));
+  assert.equal(eu.mk.table().house, 'all EU houses');
+});
+
+test('market: the AI sees each bag item\'s prices and which house', async () => {
+  const r = rig();
+  await r.mk.update(game(BAGS));
+  const g = r.mk.enrich(game(BAGS));
+  const silk = g.state.bags.items.find(x => x.id === 4306);
+  assert.deepEqual(silk.ah, { lowest: 1600, market: 1700, soldPerDay: 12 });
+  assert.equal(g.state.bags.ahHouse, 'all US houses, from Forever AH');
+  assert.equal(g.state.bags.items.find(x => x.id === 9999).ah, undefined);
+});
+
+test('market: the window\'s choices (the pool and the faction\'s houses), and finding the house again', async () => {
+  const r = rig();
+  assert.deepEqual(r.mk.status().choices, [], 'before the game is seen: none');
+  const scanned = BAGS.map(it => ({ ...it, scan: { 2589: 27, 4306: 1500, 3719: 1080 }[it.id] }));
+  await r.mk.update(game(scanned));
+  assert.deepEqual(r.mk.status().choices.map(c => c.label), ['All US houses', 'Alliance Auction House (#110)', 'Alliance Auction House (#111)']);
+  assert.equal(r.mk.status().house.kind, 'found');
+  r.mk.forget();
+  assert.equal(r.mk.table(), null, 'the found house dropped');
+  await r.mk.update(game(BAGS));
+  assert.equal(r.mk.table().house, 'all US houses', 'tried again: no scan now, the pool');
+});
+
+test('market: the auction house setting, checked', async () => {
+  const { applyAuctionHouse, auctionHouse } = await import('../../core/app/settings.mjs');
+  assert.deepEqual(applyAuctionHouse({ ahHouse: 3, x: 1 }, 'auto'), { ok: true, cfg: { x: 1 } });
+  assert.deepEqual(applyAuctionHouse({}, 3).cfg, { ahHouse: 3 });
+  assert.equal(applyAuctionHouse({}, 'off').cfg.ahHouse, 'off');
+  for (const bad of ['3', -1, 1.5, 'mine', null]) assert.equal(applyAuctionHouse({}, bad).ok, false, String(bad));
+  assert.equal(auctionHouse({}), 'auto');
+  assert.equal(auctionHouse({ ahHouse: 'all' }), 'all');
+});

@@ -90,7 +90,7 @@ test('Gold: costs coming up (trainer spells, a rank to train) against your gold;
   const vendor = d.find(x => x.text === 'Safe to sell at a vendor');
   assert.match(vendor.right, /45c/);
   assert.match(vendor.sub, /Rabbit's Foot/);
-  assert.ok(d.some(x => /With Auctionator, auction house prices/.test(x.text || '')), 'no Auctionator: says what it would add');
+  assert.ok(d.some(x => /With the Spellmind app or Auctionator, auction house prices/.test(x.text || '')), 'no Auctionator: says what it would add');
 });
 
 test('Gold: the auction house worth from Auctionator\'s public API, soulbound and grey left out', () => {
@@ -102,11 +102,31 @@ test('Gold: the auction house worth from Auctionator\'s public API, soulbound an
   assert.equal(vm.evaluate('STUB.ahCaller'), 'Spellmind');
 });
 
+test('Gold: the app\'s auction house prices (Forever AH) without Auctionator, kept through a reload; the tooltip line', () => {
+  const vm = session();
+  vm.run('NS.Gold.TakePrices({ house = "all US houses", at = 1765000000, items = { { 2318, 200, 260, 13.4 }, { 2589, 50, 0, 0.4 }, { 6948, 9999, 0, 0 }, "junk", { "x", 1 } } })');
+  const ah = drawn(vm, 'gold').find(x => x.text === 'On the auction house');
+  assert.match(ah.right, /47s/, '20 Light Leather at 2s, 14 Linen Cloth at 50c');
+  assert.match(ah.sub, /\(Forever AH, all US houses\)/, 'says where they\'re from');
+  assert.equal(vm.evaluate('NS.db.prices.items[2318][1]'), '200', 'kept in SpellmindDB');
+  const line = vm.evaluate('NS.Tooltip.AHLine(STUB.ItemLink(2318), { lines = {} })');
+  assert.match(line, /auction house 2s \(market 2s 60c\) · about 13 sold a day/);
+  assert.match(line, /all US houses/);
+  assert.match(vm.evaluate('NS.Tooltip.AHLine(STUB.ItemLink(2589), { lines = {} })'), /auction house 50c · about 0.4 sold a day/, 'no market price: none shown');
+  assert.equal(vm.evaluate('tostring(NS.Tooltip.AHLine("|Hitem:4306::::|h[Silk Cloth]|h", { lines = {} }))'), 'nil', 'not priced: no line');
+  // Auctionator's scan first when there is one.
+  vm.run('Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(_, id) return ({ [2318] = 300 })[id] end } } }');
+  const ah2 = drawn(vm, 'gold').find(x => x.text === 'On the auction house');
+  assert.match(ah2.right, /67s/, 'Light Leather at Auctionator\'s 3s, Linen still the app\'s 50c');
+  assert.match(ah2.sub, /Auctionator's last scan/);
+  assert.equal(vm.evaluate('NS.Gold.ScanPrice(2318)'), '300');
+});
+
 test('Gold: Auctionator without prices yet says to scan', () => {
   const vm = session();
   vm.run('Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function() return nil end } } }');
   const ah = drawn(vm, 'gold').find(x => x.text === 'On the auction house');
-  assert.match(ah.sub, /Scan at the auction house/);
+  assert.match(ah.sub, /scan at the auction house with Auctionator/);
 });
 
 test('the advisor part stays the same as time passes (seen in game: a per-hour rate made it go again and again, and arrive late)', () => {

@@ -1452,17 +1452,17 @@ function Tabs.gold()
 		sub = #names > 0 and ("|cff888888" .. table.concat(names, ", ") .. (#sell > 3 and (" and " .. (#sell - 3) .. " more") or "") .. "|r") or "|cff888888Nothing clearly safe to sell.|r" }
 	local ah = GL.AHWorth()
 	if not ah then
-		out[#out + 1] = { kind = "text", text = "|cff888888With Auctionator, auction house prices for your trade goods show here.|r" }
+		out[#out + 1] = { kind = "text", text = "|cff888888With the Spellmind app or Auctionator, auction house prices for your trade goods show here.|r" }
 	elseif ah.priced == 0 then
 		out[#out + 1] = { kind = "item", left = "On the auction house", right = "|cff888888no prices yet|r",
-			sub = "|cff888888Scan at the auction house with Auctionator, then look again.|r" }
+			sub = "|cff888888The app looks them up within a few minutes; or scan at the auction house with Auctionator.|r" }
 	else
 		local top = {}
 		for i, e in ipairs(ah.list) do
 			if i <= 3 then top[#top + 1] = ns.Escape(e.name) .. (e.n > 1 and (" x" .. e.n) or "") .. " " .. Money(e.copper) end
 		end
 		out[#out + 1] = { kind = "item", left = "On the auction house", right = Money(ah.total),
-			sub = "|cff888888" .. table.concat(top, " · ") .. " (Auctionator's last scan)|r" }
+			sub = "|cff888888" .. table.concat(top, " · ") .. (ah.source and (" (" .. ns.Escape(ah.source) .. ")") or "") .. "|r" }
 	end
 	if b.slots then
 		local low = (b.free or 0) <= 4

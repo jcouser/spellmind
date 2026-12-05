@@ -124,12 +124,39 @@ local function AH()
 	return api
 end
 GL.HasAH = function() return AH() ~= nil end
+-- Auctionator's last scan price of an item (copper), or nil.
+function GL.ScanPrice(id)
+	local api = AH()
+	local p = api and tonumber((ns.Try(api.GetAuctionPriceByItemID, GL.CALLER, id)))
+	return p and p > 0 and math.floor(p) or nil
+end
+
+-- The app's auction house prices (core/market/market.mjs, from Forever AH; the player, 2026-12-05):
+-- the slot's bridge.prices, kept through /reload (SpellmindDB.prices = { house, at, items = { [id] =
+-- { min, market, soldPerDay } } }). Its house: "all US houses", or "your house (#110)" once found.
+function GL.TakePrices(p)
+	if type(p) ~= "table" or type(p.items) ~= "table" or not ns.db then return end
+	local items = {}
+	for _, r in ipairs(p.items) do
+		local id, m = type(r) == "table" and tonumber(r[1]), type(r) == "table" and tonumber(r[2])
+		if id and m and m > 0 then items[id] = { m, tonumber(r[3]) or 0, tonumber(r[4]) or 0 } end
+	end
+	ns.db.prices = { house = type(p.house) == "string" and p.house:sub(1, 40) or nil, at = tonumber(p.at), items = items }
+end
+-- An item's price: { min, market, soldPerDay, house, at } or nil.
+function GL.Price(id)
+	local P = ns.db and type(ns.db.prices) == "table" and ns.db.prices
+	local e = P and type(P.items) == "table" and P.items[tonumber(id) or -1]
+	if type(e) ~= "table" then return nil end
+	return { min = e[1], market = (e[2] or 0) > 0 and e[2] or nil, sold = (e[3] or 0) > 0 and e[3] or nil, house = P.house, at = P.at }
+end
 
 -- What the bags would fetch on the auction house: { total, list = { { name, n, copper } }, priced },
 -- or nil without Auctionator. Soulbound items and grey junk can't be sold there and are left out.
 function GL.AHWorth()
 	local api = AH()
-	if not api then return nil end
+	local P = ns.db and type(ns.db.prices) == "table" and ns.db.prices
+	if not api and not P then return nil end
 	local C = rawget(_G, "C_Container")
 	local by, order = {}, {}
 	for bag = 0, (NUM_BAG_SLOTS or 4) do
@@ -144,7 +171,9 @@ function GL.AHWorth()
 	end
 	local list, total = {}, 0
 	for _, id in ipairs(order) do
-		local price = tonumber((ns.Try(api.GetAuctionPriceByItemID, GL.CALLER, id)))
+		local price = api and tonumber((ns.Try(api.GetAuctionPriceByItemID, GL.CALLER, id))) or nil
+		local app = GL.Price(id)
+		if (not price or price <= 0) and app then price = app.min end
 		if price and price > 0 then
 			local e = by[id]
 			e.copper = price * e.n
@@ -153,7 +182,7 @@ function GL.AHWorth()
 		end
 	end
 	table.sort(list, function(a, b) return a.copper > b.copper end)
-	return { total = total, list = list, priced = #list }
+	return { total = total, list = list, priced = #list, source = api and "Auctionator's last scan" or (P and P.house and ("Forever AH, " .. P.house)) or nil }
 end
 
 ns.On("PLAYER_LOGIN", function() C_Timer.After(1, GL.Start) end)

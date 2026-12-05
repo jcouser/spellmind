@@ -47,8 +47,8 @@ function ring(vm, bell = null) {
 }
 
 // A slot file as the app writes it (luaenc slotTable), for this session's token unless given.
-function slotFor(vm, { push = 1, acked = [], records = [], nonce = vm.evaluate('NS.R.nonce'), token = vm.evaluate('SpellmindDB.token'), v = 2, ver = '0.1.0', closing = false } = {}) {
-  const slot = { ts: '2026-11-10T12:00:00Z', now: vm.num('time()'), token, bridge: { ver, push, nonce, acked, caps: [], ...(closing ? { closing: true } : {}) },
+function slotFor(vm, { push = 1, acked = [], records = [], nonce = vm.evaluate('NS.R.nonce'), token = vm.evaluate('SpellmindDB.token'), v = 2, ver = '0.1.0', closing = false, prices = null } = {}) {
+  const slot = { ts: '2026-11-10T12:00:00Z', now: vm.num('time()'), token, bridge: { ver, push, nonce, acked, caps: [], ...(closing ? { closing: true } : {}), ...(prices ? { prices } : {}) },
     gw: { state: 'ready', since: 0, queued: 0 }, agents: [{ id: 'main', name: 'Spellmind' }], chats: [], records };
   const text = slotTable('SpellmindSlotData', slot).text;
   return v === 2 ? text : text.replace('v = 2,', `v = ${v},`);
@@ -77,6 +77,15 @@ test('/sm hello puts a msg record on the strip, 272 px down, with the hello besi
   assert.ok(vm.chatLines().includes('Spellmind: Start the Spellmind app to get answers. No app yet? Type /sm app.'));
   assert.equal(vm.evaluate('NS.Link.Status()'), 'Start the Spellmind app to get answers.');
   assert.deepEqual(vm.json('STUB.forbidden'), {});
+});
+
+test('the app\'s auction house prices ride in the slot (bridge.prices) and are kept for the tooltips and the Gold tab', () => {
+  const vm = session();
+  vm.slotText(slotFor(vm, { push: 1, prices: { house: 'your house (#111)', at: 1765000000, items: [[2318, 200, 260, 13.4], [2589, 50, 0, 0]] } }));
+  ring(vm);
+  assert.equal(vm.evaluate('NS.db.prices.house'), 'your house (#111)');
+  assert.equal(vm.evaluate('NS.Gold.Price(2318).sold'), '13.4');
+  assert.equal(vm.evaluate('tostring(NS.Gold.Price(2589).market)'), 'nil', 'no market price: none');
 });
 
 test('the strip ignores its parent\'s scale and takes 768 / the physical height, at the top-left of UIParent; a display change rescales it', () => {

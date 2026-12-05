@@ -39,6 +39,9 @@ The app can't hear the addon yet. In order:
 
 Still stuck? Open an issue on [GitHub](https://github.com/jcouser/spellmind/issues) with what the Status says, and the log (below) if you can.
 
+**Where do the auction house prices come from? Which house is mine?**
+From [Forever AH](https://forever-ah.com), which reads the auction houses from Blizzard's Battle.net API about hourly; the app asks for your bags' item numbers only. WoW: Forever numbers its houses rather than naming them by realm, so the app starts with your region's pool ("all US houses") and finds your own house by comparing prices with Auctionator's last scan, if you use Auctionator. You can pick a house, or turn prices off, under "Prices from" in the app's Auction house section.
+
 **The chat says "Start the Spellmind app to get answers."**
 The app isn't running, or WoW was started before the addon's parts were installed. Start the app (Start menu, or its icon by the clock); if it says the addon was just installed, restart WoW once. In game, `/sm app` shows where to get it.
 

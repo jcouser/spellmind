@@ -16,6 +16,8 @@ import { loadManifests, createProvider, manifestFor, effortLevels, nearestEffort
 import { createKeyStore } from '../ai/security/keystore.mjs';
 import { createEgress } from '../ai/security/egress.mjs';
 import { createWebSearch, searchHosts, ENGINES, DEFAULT_ENGINE } from '../ai/search/web.mjs';
+import { createMarket, MARKET_HOSTS, REFRESH_MS } from '../market/market.mjs';
+import { gameState } from '../link/charstate.mjs';
 import { createSignIns } from '../ai/signin/index.mjs';
 import { createService } from '../link/service.mjs';
 import { createCaptureForPlatform, x11Script } from '../link/capture.mjs';
@@ -93,7 +95,10 @@ export function startSpellmind({ dataDir: DATA, cfg = {}, over = {}, onEvent = (
   // review). The app's search adds its engine's hosts, and only those.
   const engine = searchEngine(cfg);
   const extraHosts = appSearch ? searchHosts(engine === 'server' && !m.custom ? 'wowhead' : engine, cfg.searxng) : [];
-  const egress = createEgress({ allowHosts: () => new Set([...m.hosts, ...extraHosts]), loopbackOk: m.custom === true });
+  // Auction house prices (core/market/market.mjs): Forever AH, unless turned off (cfg.ahHouse 'off').
+  const ahSetting = () => (cfg.ahHouse === undefined ? 'auto' : cfg.ahHouse);
+  const marketHosts = ahSetting() === 'off' ? [] : MARKET_HOSTS;
+  const egress = createEgress({ allowHosts: () => new Set([...m.hosts, ...extraHosts, ...marketHosts]), loopbackOk: m.custom === true });
   const webSearch = appSearch ? createWebSearch({ engine, fetch: egress.fetch, baseUrl: cfg.searxng, server: m.custom === true, key: async () => { try { return await keystore.get(SEARCH_KEY_ID); } catch { return null; } } }) : null;
   const session = createSignIns({ keystore, fetch: egress.fetch }).for(m);
   // Other's key goes only to the host it was given for (cfg.custom.keyHost, core/app/ai.mjs).
@@ -127,7 +132,10 @@ export function startSpellmind({ dataDir: DATA, cfg = {}, over = {}, onEvent = (
   const pack = loadPack();
   log('pack', { version: pack.version, tokens: pack.tokens });
 
-  const { turn } = createTurn({ m, model, label, provider, pack, log, effort, search, webSearch });
+  const market = createMarket({ fetch: egress.fetch, file: path.join(DATA, 'market.json'), log, setting: ahSetting });
+  const { turn: aiTurn } = createTurn({ m, model, label, provider, pack, log, effort, search, webSearch });
+  // The AI sees each bag item's auction house prices beside it.
+  const turn = (args) => aiTurn({ ...args, game: market.enrich(args.game) });
   if (webSearch) log('web-search-engine', { engine: webSearch.engine });
 
   const addonsDir = path.join(flavorDir, 'Interface', 'AddOns');
@@ -137,8 +145,9 @@ export function startSpellmind({ dataDir: DATA, cfg = {}, over = {}, onEvent = (
   const efforts = effortLevels(m, model).filter(l => l !== 'xhigh' && l !== 'max');
   const ai = { name: m.name, model: label, efforts, effort, search: !!m.webSearch || appSearch, searchOn: search };
   const SHOWN = new Set(['hello', 'msg', 'reply', 'turn-error', 'msg-refused', 'state', 'state-rejected', 'state-wait-over']);
-  const svc = createService({ addonsDir, stateDir: path.join(DATA, 'link'), turn, ai, log: (k, d) => {
+  const svc = createService({ addonsDir, stateDir: path.join(DATA, 'link'), turn, ai, prices: () => market.table(), log: (k, d) => {
     log(k, d);
+    if (k === 'state') pricesSoon();
     if (k === 'hello') st.hello = new Date().toISOString();
     if (k === 'reply' || k === 'msg') st.lastAt = new Date().toISOString();
     if (k === 'turn-error') { st.error = d?.kind || 'error'; st.errorText = d?.text || null; }
@@ -146,6 +155,19 @@ export function startSpellmind({ dataDir: DATA, cfg = {}, over = {}, onEvent = (
     if (SHOWN.has(k)) emit(k, d);
   } });
   svc.start();
+  // Prices: when the bags (or the character) change, a few seconds later, and every hour; new ones
+  // ring the addon.
+  let pricesTimer = null;
+  const pricesNow = async () => {
+    pricesTimer = null;
+    const c = svc.charState?.tokens?.[svc.state?.lastToken];
+    if (!c) return;
+    const changed = await market.update({ state: gameState(c) });
+    st.market = market.status();
+    if (changed) { svc.publisher.publish({ push: true }); emit('market', {}); }
+  };
+  function pricesSoon() { if (!pricesTimer && ahSetting() !== 'off') pricesTimer = setTimeout(() => { pricesNow().catch(() => {}); }, 5000); }
+  const pricesHourly = setInterval(() => { pricesNow().catch(() => {}); }, REFRESH_MS);
   // Is the AI set up (a sign-in or a key saved; Other may need none)? The game says so in its header
   // instead of "Connected" (the audit: it said Connected with nothing signed in, and the player learned
   // only by asking). Checked once here; a sign-in or key from the app restarts the link.
@@ -178,6 +200,8 @@ export function startSpellmind({ dataDir: DATA, cfg = {}, over = {}, onEvent = (
     stopped = true;
     try { capture.stop(); } catch { /* stopping */ }
     try { svc.stop(); } catch { /* stopping */ }
+    clearInterval(pricesHourly);
+    if (pricesTimer) clearTimeout(pricesTimer);
   };
   // A clean stop says goodbye to the game first (service.bye), then stops.
   const close = async () => { if (!stopped) { try { await svc.bye(); } catch { /* stopping anyway */ } } stop(); };

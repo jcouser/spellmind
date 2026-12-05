@@ -72,7 +72,9 @@ const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const EFFORT_RE = /^[a-z]{2,12}$/;
 
 export function createService({ addonsDir, stateDir, turn, log = () => {}, now = Date.now, slotCount = SLOT_COUNT,
-  concurrency = 2, ackRingMs = ACK_RING_MS, timers = true, publisherOpts = {}, stateWaitMs = STATE_WAIT_MS, ai = null } = {}) {
+  concurrency = 2, ackRingMs = ACK_RING_MS, timers = true, publisherOpts = {}, stateWaitMs = STATE_WAIT_MS, ai = null, prices = null } = {}) {
+  // prices(): the auction house's prices for the bags' items (core/market/market.mjs table()), carried in
+  // each slot as bridge.prices, or null.
   // ai: what the chat window's header shows and lets the player pick (docs/milestone-6.md):
   // { name, model, efforts: ['low', …], effort (the default), search (the AI has it), searchOn (default) }.
   const AI = isObj(ai) ? {
@@ -114,6 +116,10 @@ export function createService({ addonsDir, stateDir, turn, log = () => {}, now =
     saveHistory();
   }
 
+  const pricesOf = () => {
+    if (typeof prices !== 'function') return {};
+    try { const p = prices(); return p ? { prices: p } : {}; } catch { return {}; }
+  };
   // ---- the slot the addon reads (§4.1)
   function buildSlot() {
     const token = S.lastToken;
@@ -125,7 +131,7 @@ export function createService({ addonsDir, stateDir, turn, log = () => {}, now =
     });
     return {
       v: 2, ts: new Date(now()).toISOString(), now: Math.floor(now() / 1000), token: token || '',
-      bridge: { ver: SERVICE_VERSION, push: S.push, epoch: S.epoch, nonce: t?.nonce || '', acked: t?.acked || [], caps: [...CAPS], state: slotState(token), ...(AI ? { ai: AI } : {}), ...(closing ? { closing: true } : {}) },
+      bridge: { ver: SERVICE_VERSION, push: S.push, epoch: S.epoch, nonce: t?.nonce || '', acked: t?.acked || [], caps: [...CAPS], state: slotState(token), ...(AI ? { ai: AI } : {}), ...(closing ? { closing: true } : {}), ...pricesOf() },
       gw: { state: 'ready', since: Math.floor((S.startedAt || now()) / 1000), queued: store.outbox.length },
       agents: [AGENT],
       chats,

@@ -16,7 +16,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dataDir, readConfig, writeConfig, SEARCH_KEY_ID } from '../../core/app/runner.mjs';
 import { newsSince, card } from '../../core/news.mjs';
 import { createSupervisor } from '../../core/app/supervisor.mjs';
-import { aiChoices, applyAI } from '../../core/app/settings.mjs';
+import { aiChoices, applyAI, applyAuctionHouse, auctionHouse } from '../../core/app/settings.mjs';
 import { createAISetup } from '../../core/app/ai.mjs';
 import { eventLine } from '../../core/app/lines.mjs';
 import { installAddon, addonState, looksLikeFlavor, flavorIn, findFlavorDirs, wowRunning, shouldUpdate, RUNNING_LINE } from '../../core/link/install.mjs';
@@ -345,6 +345,7 @@ async function fullStatus() {
     update: updates ? updates.state() : { phase: 'off' },
     activity: activity.slice().reverse(),
     roads: roadsStatus(DATA),
+    ah: auctionHouse(cfg),
     news: card(newsState()),
   };
 }
@@ -622,6 +623,17 @@ const CALLS = {
   restartLink: async () => { note('Restarting the link.'); await sup.restart(); return { ok: true }; },
   checkRoads: async () => roadsTick('now'),
   // What's new, read: not shown again until the next version.
+  // Which auction house's prices (core/market/market.mjs); again: find the player's house again (the
+  // match kept in market.json forgotten).
+  setAuctionHouse: async (p) => {
+    const r = applyAuctionHouse(readConfig(DATA), p?.house);
+    if (!r.ok) return r;
+    if (p?.again === true) {
+      try { fs.writeFileSync(path.join(DATA, 'market.json'), JSON.stringify({ found: {}, tried: {} })); } catch { /* none yet */ }
+    }
+    await useCfg(r.cfg, p?.again ? 'Finding your auction house again: restarting the link.' : 'Auction house saved: restarting the link.');
+    return { ok: true };
+  },
   seenNews: async () => { writeConfig(DATA, { ...readConfig(DATA), seenVersion: app.getVersion() }); pushStatus(); return { ok: true }; },
   openLogs: async () => { await shell.openPath(DATA); return { ok: true }; },
 };

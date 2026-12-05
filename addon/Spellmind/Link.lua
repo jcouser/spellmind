@@ -898,6 +898,8 @@ function L.HandleSlotData(data, source)
 		L.Warn("bridge:" .. bridge.warn, "A note from the Spellmind app: " .. ns.Escape(bridge.warn))
 	end
 	L.NotePush(bridge.push)
+	-- Auction house prices for the bags' items (the app's, Gold.lua).
+	if type(bridge.prices) == "table" and ns.Gold and ns.Gold.TakePrices then pcall(ns.Gold.TakePrices, bridge.prices) end
 	if type(data.gw) == "table" then R.gw = data.gw end
 	-- If token ~= ours, only the header is used: no acks, no records (§4.1).
 	if data.token == ns.db.token then

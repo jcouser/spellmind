@@ -240,7 +240,7 @@ Each feature lists: **what the player gets**, **triggers**, **UI**, **data** (�
 
 **Data:**
 - ✓ `bags` (junk, sell value per item would be new: ✗ add `sell` to bag items).
-- Auction prices: none (no network, no AH scan) unless the player opens the auction house: an **AH scan on open** is a later idea.
+- Auction prices: Auctionator's last scan when it's installed (its public API), and the app's from Forever AH (core/market/market.mjs, 2026-12-05): the bags' items, from the region's pool or the player's own house (found from Auctionator's scan, or picked in the app). They show in item tooltips ("auction house 16s (market 18s) · about 13 sold a day"), rank the Gold tab's "On the auction house", and go to the AI beside each bag item (`ah: { lowest, market, soldPerDay }`).
 
 ### 3.7 Dungeon prep
 

@@ -226,7 +226,7 @@ function Build.char()
 	local resting
 	if type(IsResting) == "function" then resting = ns.Try(IsResting) and true or false end
 	return O("v", 1, "class", Text(class), "classFile", Text(classFile), "race", Text(race), "raceFile", Text(raceFile),
-		"faction", Text(faction), "level", level, "xp", Whole(ns.Try(UnitXP, "player")), "xpMax", Whole(ns.Try(UnitXPMax, "player")),
+		"faction", Text(faction), "region", Whole(ns.Try(rawget(_G, "GetCurrentRegion"))), "level", level, "xp", Whole(ns.Try(UnitXP, "player")), "xpMax", Whole(ns.Try(UnitXPMax, "player")),
 		"rested", Whole(ns.Try(GetXPExhaustion)), "resting", resting, "money", Whole(ns.Try(GetMoney)), "loc", Location())
 end
 
@@ -508,7 +508,9 @@ function Build.bags()
 	for i = 1, math.min(#list, BAG_ITEMS_MAX) do
 		local e = list[i]
 		-- sub: a wearable item's type ("Bows", "Leather"), so whether the class can use it is in the data.
-		items[i] = O("id", e.id, "name", e.name, "q", e.q, "n", e.n, "ilvl", e.ilvl, "sub", e.sub, "equip", e.equip, "st", e.st, "bound", e.bound)
+		-- scan: Auctionator's last scan price, so the app can find the player's auction house (Gold.lua).
+		local scan = not e.bound and ns.Gold and ns.Gold.ScanPrice and ns.Gold.ScanPrice(e.id) or nil
+		items[i] = O("id", e.id, "name", e.name, "q", e.q, "n", e.n, "ilvl", e.ilvl, "sub", e.sub, "equip", e.equip, "st", e.st, "bound", e.bound, "scan", scan)
 	end
 	local more = #list - #items
 	return O("v", 1, "slots", slots, "free", free, "items", items,

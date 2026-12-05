@@ -146,6 +146,19 @@
     </section>
 
     <section class="card">
+      <h2>Auction house</h2>
+      <div class="grid">
+        <label for="ahHouse">Prices from</label>
+        <select id="ahHouse"></select>
+      </div>
+      <div class="row">
+        <p class="note grow" id="ahLine"></p>
+        <button id="ahAgain" class="quiet" hidden>Find my house again</button>
+      </div>
+      <p class="note" id="ahNote">Prices for your bags' items show in their tooltips and the Gold tab, and your AI sees them. They come from Forever AH (forever-ah.com), which reads the auction houses from Blizzard's Battle.net API about hourly. Only item numbers and the house go there, never your character. WoW Forever shows houses by number, not realm: Spellmind finds yours by comparing Auctionator's last scan, or pick one here.</p>
+    </section>
+
+    <section class="card">
       <h2>The app</h2>
       <div class="switches">
         <label class="switch"><input type="checkbox" id="loginItem"><span>Start Spellmind when I log in to Windows</span></label>

@@ -226,7 +226,7 @@ function T.OnTooltip(tooltip, data)
 	-- What the Gear tab knows, where the player looks (the player asked, 2026-11-12): sell advice and
 	-- what the item is to the character's professions. At most these two more lines.
 	T.extra = {}
-	for _, fn in ipairs({ T.SellLine, T.ProfLine }) do
+	for _, fn in ipairs({ T.SellLine, T.ProfLine, T.AHLine }) do
 		local ok2, l = pcall(fn, link, data)
 		if ok2 and type(l) == "string" then
 			tooltip:AddLine(l, 1, 1, 1, true)
@@ -255,6 +255,19 @@ end
 
 -- Sell advice: grey junk; gear that can't be used or is worse than what's worn (safe to sell when
 -- it's soulbound, else "sell, or the auction house"). Nothing for an item worn now.
+-- The auction house's price (the app's, from Forever AH; the player, 2026-12-05): "auction house: 16s
+-- (market 18s) · about 13 sold a day", and which house, faintly. Not for what can't be sold there.
+function T.AHLine(link, data)
+	if type(link) ~= "string" or not (ns.Gold and ns.Gold.Price) then return nil end
+	local id = tonumber(link:match("item:(%d+)"))
+	local p = id and ns.Gold.Price(id)
+	if not p or Soulbound(data) then return nil end
+	local bits = { "auction house " .. Money(p.min) }
+	if p.market and math.abs(p.market - p.min) >= math.max(1, p.min * 0.05) then bits[1] = bits[1] .. " (market " .. Money(p.market) .. ")" end
+	if p.sold then bits[#bits + 1] = "about " .. (p.sold >= 10 and math.floor(p.sold + 0.5) or (math.floor(p.sold * 10 + 0.5) / 10)) .. " sold a day" end
+	return T.PREFIX .. table.concat(bits, " · ") .. (p.house and (" |cff888888(" .. ns.Escape(p.house) .. ")|r") or "")
+end
+
 function T.SellLine(link, data)
 	if type(link) ~= "string" then return nil end
 	local info = ItemInfo(link)

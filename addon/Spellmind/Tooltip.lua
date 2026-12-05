@@ -244,7 +244,7 @@ function T.OnTooltip(tooltip, data)
 end
 
 function T.AddAH(tooltip, link, data)
-	local okAH, left, right = pcall(T.AHPrice, link, data)
+	local okAH, left, right = pcall(T.AHPrice, link, data, tooltip)
 	if okAH and left and type(tooltip.AddDoubleLine) == "function" then
 		tooltip:AddDoubleLine(left, right, 0x9d / 255, 0x7d / 255, 1, 1, 1, 1) -- Spellmind's purple (T.PREFIX)
 		T.extra = T.extra or {}
@@ -305,11 +305,29 @@ end
 
 -- How many in the stack the tooltip is for (the item's guid, as the game gives it for a bag slot),
 -- or 1.
-local function StackOf(data)
+-- or 1. Seen in game (2026-12-05): the item's guid way gave nothing on Forever, so the button the
+-- tooltip is for is asked too: its bag and slot (the game's bags), else the count on its icon (any
+-- bag addon built on the game's item button, Baganator's too).
+local function StackOf(data, tooltip)
+	local n
 	local guid = type(data) == "table" and data.guid
-	if type(guid) ~= "string" or not C_Item or type(C_Item.GetItemLocation) ~= "function" or type(C_Item.GetStackCount) ~= "function" then return 1 end
-	local loc = ns.Try(C_Item.GetItemLocation, guid)
-	local n = loc and tonumber((ns.Try(C_Item.GetStackCount, loc)))
+	if type(guid) == "string" and C_Item and type(C_Item.GetItemLocation) == "function" and type(C_Item.GetStackCount) == "function" then
+		local loc = ns.Try(C_Item.GetItemLocation, guid)
+		n = loc and tonumber((ns.Try(C_Item.GetStackCount, loc)))
+	end
+	local owner = not n and tooltip and type(tooltip.GetOwner) == "function" and tooltip:GetOwner() or nil
+	if type(owner) == "table" then
+		local slot = type(owner.GetID) == "function" and tonumber((ns.Try(owner.GetID, owner)))
+		local bag = type(owner.GetBagID) == "function" and tonumber((ns.Try(owner.GetBagID, owner)))
+		if bag and slot and C_Container and type(C_Container.GetContainerItemInfo) == "function" then
+			local info = ns.Try(C_Container.GetContainerItemInfo, bag, slot)
+			n = type(info) == "table" and tonumber(info.stackCount) or nil
+		end
+		local count = not n and type(owner.Count) == "table" and owner.Count
+		if count and type(count.GetText) == "function" and (type(count.IsShown) ~= "function" or count:IsShown()) then
+			n = tonumber((ns.Try(count.GetText, count)))
+		end
+	end
 	return n and n > 1 and math.floor(n) or 1
 end
 
@@ -320,12 +338,12 @@ end
 -- Forever AH's "sold per day" counts what leaves the house, expired too (52,509 Linen Cloth a day
 -- with 19,421 listed), so it isn't shown. Not for what can't be sold there.
 -- → left, right, or nil.
-function T.AHPrice(link, data)
+function T.AHPrice(link, data, tooltip)
 	if type(link) ~= "string" or not (ns.Gold and ns.Gold.Price) then return nil end
 	local id = tonumber(link:match("item:(%d+)"))
 	local p = id and ns.Gold.Price(id)
 	if not p or Soulbound(data) then return nil end
-	local n = (type(IsShiftKeyDown) == "function" and IsShiftKeyDown()) and StackOf(data) or 1
+	local n = (type(IsShiftKeyDown) == "function" and IsShiftKeyDown()) and StackOf(data, tooltip) or 1
 	-- The market value only (the player, 2026-12-05: "lowest" made it long; the AI still gets both),
 	-- in coin icons like the game's other price lines.
 	return "Auction" .. (n > 1 and (" x" .. n) or ""), T.Coins(math.floor((p.market or p.min) * n + 0.5))

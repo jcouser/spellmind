@@ -122,7 +122,16 @@ test('Gold: the app\'s auction house prices (Forever AH) without Auctionator, ke
   // Holding Shift: the stack's (its guid, as a bag slot's tooltip has it).
   vm.run('C_Item.GetItemLocation = function(g) return g == "G1" and { g = g } or nil end; C_Item.GetStackCount = function(loc) return 20 end; STUB.shift = true');
   assert.match(ahp('STUB.ItemLink(2318)', '{ lines = {}, guid = "G1" }').join(' = '), /^Auction x20 = 52s$/);
+  // Seen on Forever: no guid way. The button the tooltip is for: the game's bag button (its bag and
+  // slot: 12 Light Leather in bag 0, slot 2), else the count on its icon (Baganator's).
+  vm.run('C_Item.GetItemLocation = nil');
+  const tipFor = (owner) => Object.values(vm.json(`{ NS.Tooltip.AHPrice(STUB.ItemLink(2318), { lines = {} }, { GetOwner = function() return ${owner} end }) }`) || {});
+  assert.equal(tipFor('{ GetID = function() return 2 end, GetBagID = function() return 0 end }')[0], 'Auction x12');
+  assert.equal(tipFor('{ GetID = function() return 0 end, Count = { GetText = function() return "22" end, IsShown = function() return true end } }')[0], 'Auction x22');
+  assert.equal(tipFor('{ Count = { GetText = function() return "22" end, IsShown = function() return false end } }')[0], 'Auction', 'a hidden count: one');
+  assert.equal(tipFor('nil')[0], 'Auction');
   vm.run('STUB.shift = false');
+  assert.equal(tipFor('{ GetID = function() return 2 end, GetBagID = function() return 0 end }')[0], 'Auction', 'without Shift: one');
   // On the tooltip itself.
   vm.run('STUB.ShowItem(GameTooltip, STUB.ItemLink(2318))');
   assert.ok(Object.values(vm.json('GameTooltip.added') || {}).some(l => /^Auction = 2s 60c/.test(l)), JSON.stringify(vm.json('GameTooltip.added')));

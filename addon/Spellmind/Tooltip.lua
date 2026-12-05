@@ -233,12 +233,49 @@ function T.OnTooltip(tooltip, data)
 			T.extra[#T.extra + 1] = l
 		end
 	end
-	-- The auction house's price: its own line, as Auctionator's "Auction" is.
+	-- The auction house's price: its own line, as Auctionator's "Auction" is; here at the bottom
+	-- only when it wasn't put under the sell price (T.OnSellPrice).
+	if tooltip.smAHDone == link and link ~= nil then
+		tooltip.smAHDone = nil
+		return
+	end
+	tooltip.smAHDone = nil
+	T.AddAH(tooltip, link, data)
+end
+
+function T.AddAH(tooltip, link, data)
 	local okAH, left, right = pcall(T.AHPrice, link, data)
 	if okAH and left and type(tooltip.AddDoubleLine) == "function" then
 		tooltip:AddDoubleLine(left, right, 1, 0.82, 0, 1, 1, 1)
+		T.extra = T.extra or {}
 		T.extra[#T.extra + 1] = left .. " " .. right
+		return true
 	end
+	return false
+end
+
+-- The tooltip's lines so far, as tooltip data's ({ { leftText } }): to tell a soulbound item while
+-- the game is still adding lines.
+local function LinesSoFar(tooltip)
+	local out, name = {}, tooltip.GetName and tooltip:GetName()
+	local n = tooltip.NumLines and tonumber(tooltip:NumLines()) or 0
+	for i = 1, n do
+		local fs = name and rawget(_G, name .. "TextLeft" .. i)
+		local tx = fs and fs.GetText and fs:GetText()
+		if type(tx) == "string" then out[#out + 1] = { leftText = tx } end
+	end
+	return { lines = out }
+end
+
+-- Right under the game's "Sell Price" line, above other addons' (the player, 2026-12-05: "the first
+-- thing under sell price"): a post-call for that line, where the client has one.
+function T.OnSellPrice(tooltip)
+	if not ns.db or not ns.Marks.On("tooltip") then return end
+	if tooltip ~= rawget(_G, "GameTooltip") and tooltip ~= rawget(_G, "ItemRefTooltip") then return end
+	if type(tooltip.GetItem) ~= "function" then return end
+	local ok, _, link = pcall(tooltip.GetItem, tooltip)
+	if not ok or type(link) ~= "string" then return end
+	if T.AddAH(tooltip, link, LinesSoFar(tooltip)) then tooltip.smAHDone = link end
 end
 
 local function Money(copper)
@@ -407,6 +444,10 @@ function T.Hook()
 	local kind = Enum and Enum.TooltipDataType and Enum.TooltipDataType.Item
 	if type(TDP) ~= "table" or type(TDP.AddTooltipPostCall) ~= "function" or kind == nil then return end
 	TDP.AddTooltipPostCall(kind, T.OnTooltip)
+	local sell = Enum.TooltipDataLineType and Enum.TooltipDataLineType.SellPrice
+	if sell ~= nil and type(TDP.AddLinePostCall) == "function" then
+		TDP.AddLinePostCall(sell, function(tooltip) pcall(T.OnSellPrice, tooltip) end)
+	end
 	T.hooked = true
 end
 

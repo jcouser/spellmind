@@ -123,6 +123,12 @@ test('Gold: the app\'s auction house prices (Forever AH) without Auctionator, ke
   // On the tooltip itself.
   vm.run('STUB.ShowItem(GameTooltip, STUB.ItemLink(2318))');
   assert.ok(Object.values(vm.json('GameTooltip.added') || {}).some(l => /^Spellmind AH = 2s 60c/.test(l)), JSON.stringify(vm.json('GameTooltip.added')));
+  // With the game's Sell Price line: right under it, before Spellmind's other lines, once.
+  vm.run('STUB.sellLine = true; STUB.ShowItem(GameTooltip, STUB.ItemLink(2318)); STUB.sellLine = nil');
+  const added = Object.values(vm.json('GameTooltip.added') || {});
+  assert.equal(added[0], 'Sell Price:');
+  assert.match(added[1], /^Spellmind AH = 2s 60c/, JSON.stringify(added));
+  assert.equal(added.filter(l => /Spellmind AH/.test(l)).length, 1, 'not again at the bottom');
   // Auctionator's scan first when there is one.
   vm.run('Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(_, id) return ({ [2318] = 300 })[id] end } } }');
   const ah2 = drawn(vm, 'gold').find(x => x.text === 'On the auction house');

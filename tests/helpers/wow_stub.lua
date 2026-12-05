@@ -668,12 +668,22 @@ function QuestMapFrame_ShowQuestDetails(questID) STUB.selectedQuest = questID en
 ItemRefTooltip = CreateFrame("Frame", "ItemRefTooltip")
 Enum.TooltipDataType = { Item = 0, Spell = 1, Unit = 2, Quest = 23 }
 STUB.tipCalls = {}
+Enum.TooltipDataLineType = { SellPrice = 11 }
+STUB.lineCalls = {}
 TooltipDataProcessor = {
 	AddTooltipPostCall = function(kind, fn) table.insert(STUB.tipCalls, { kind = kind, fn = fn }) end,
+	AddLinePostCall = function(kind, fn) table.insert(STUB.lineCalls, { kind = kind, fn = fn }) end,
 }
 function STUB.ShowItem(tip, link)
 	tip.item, tip.added = link, {}
 	local data = C_TooltipInfo.GetHyperlink(link) or { type = 0, lines = { { leftText = "?" } } }
+	-- STUB.sellLine: the game adds a "Sell Price" line, with its line post-calls, before the item ones.
+	if STUB.sellLine then
+		tip:AddLine("Sell Price:")
+		for _, c in ipairs(STUB.lineCalls) do
+			if c.kind == Enum.TooltipDataLineType.SellPrice then c.fn(tip, { type = 11 }) end
+		end
+	end
 	for _, c in ipairs(STUB.tipCalls) do
 		if c.kind == Enum.TooltipDataType.Item then c.fn(tip, data) end
 	end

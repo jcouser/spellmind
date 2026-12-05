@@ -150,6 +150,12 @@ test('Gold: the app\'s auction house prices (Forever AH) without Auctionator, ke
   // Turned off in the app: the kept prices go.
   vm.run('NS.Gold.TakePrices({ off = true })');
   assert.equal(vm.evaluate('tostring(NS.db.prices)'), 'nil');
+  // The whole house's, from Prices.lua: for what isn't in the bags (loot); the bags' first.
+  vm.run('SpellmindPricesData = { house = "your house (#123)", at = 1, items = { [4306] = 205, [2318] = 999 } }');
+  assert.deepEqual(ahp('"|Hitem:4306::::|h[Silk Cloth]|h"'), ['Auction', '2s 5c'], 'loot: the file\'s price');
+  vm.run('NS.Gold.TakePrices({ house = "all US houses", items = { { 2318, 200, 260 } } })');
+  assert.deepEqual(ahp('STUB.ItemLink(2318)'), ['Auction', '2s 60c'], 'the bags\' live one first');
+  vm.run('SpellmindPricesData = nil');
 });
 
 test('Gold: Auctionator without prices yet says to scan', () => {

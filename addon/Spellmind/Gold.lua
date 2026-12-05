@@ -145,11 +145,18 @@ function GL.TakePrices(p)
 	end
 	ns.db.prices = { house = type(p.house) == "string" and p.house:sub(1, 40) or nil, at = tonumber(p.at), items = items }
 end
--- An item's price: { min, market, house, at } or nil.
+-- An item's price: { min, market, house, at } or nil. The bags' (live, in the slot), else the whole
+-- house's the app writes into Prices.lua (SpellmindPricesData: { house, at, items = { [id] = market } },
+-- read at login and /reload), for loot and the rest.
 function GL.Price(id)
 	local P = ns.db and type(ns.db.prices) == "table" and ns.db.prices
 	local e = P and type(P.items) == "table" and P.items[tonumber(id) or -1]
-	if type(e) ~= "table" then return nil end
+	if type(e) ~= "table" then
+		local D = rawget(_G, "SpellmindPricesData")
+		local v = type(D) == "table" and type(D.items) == "table" and tonumber(D.items[tonumber(id) or -1])
+		if not v or v <= 0 then return nil end
+		return { min = v, market = v, house = type(D.house) == "string" and D.house or nil, at = tonumber(D.at) }
+	end
 	return { min = e[1], market = (e[2] or 0) > 0 and e[2] or nil, house = P.house, at = P.at }
 end
 

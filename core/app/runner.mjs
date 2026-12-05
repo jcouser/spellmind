@@ -165,7 +165,20 @@ export function startSpellmind({ dataDir: DATA, cfg = {}, over = {}, onEvent = (
     const changed = await market.update({ state: gameState(c) });
     st.market = market.status();
     if (changed) { svc.publisher.publish({ push: true }); emit('market', {}); }
+    // The whole house, for loot and the rest (read by the game at login and /reload).
+    if (await market.updateFull()) writePrices();
   };
+  function writePrices() {
+    const file = path.join(addonsDir, 'Spellmind', 'Prices.lua');
+    try {
+      if (!fs.existsSync(path.dirname(file))) return;
+      const tmp = `${file}.${process.pid}.tmp`;
+      fs.writeFileSync(tmp, market.pricesLua());
+      fs.renameSync(tmp, file);
+    } catch (e) { log('market-write-failed', { code: e?.code || 'error' }); }
+  }
+  // Off: the file's prices go too.
+  if (ahSetting() === 'off') writePrices();
   function pricesSoon() { if (!pricesTimer && ahSetting() !== 'off') pricesTimer = setTimeout(() => { pricesNow().catch(() => {}); }, 5000); }
   const pricesHourly = setInterval(() => { pricesNow().catch(() => {}); }, REFRESH_MS);
   // Is the AI set up (a sign-in or a key saved; Other may need none)? The game says so in its header

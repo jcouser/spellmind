@@ -133,3 +133,37 @@ test('market: the auction house setting, checked', async () => {
   assert.equal(auctionHouse({}), 'auto');
   assert.equal(auctionHouse({ ahHouse: 'all' }), 'all');
 });
+
+test('market: the whole house, page by page, into Prices.lua (loot and the rest); "server busy" tried again; every few hours', async () => {
+  const { FULL_MS, PAGE } = await import('../../core/market/market.mjs');
+  let t = 1_000_000, busy = 1;
+  const asked = [];
+  const total = PAGE + 3;
+  const fetch = async (url) => {
+    asked.push(String(url));
+    const u = new URL(url);
+    const json = (o) => ({ ok: true, status: 200, json: async () => o });
+    if (u.pathname === '/v1/houses') return json(HOUSES);
+    if (u.searchParams.get('offset') !== null) {
+      if (busy-- > 0) return json({ error: 'server busy, try again' });
+      const off = Number(u.searchParams.get('offset'));
+      const rows = [];
+      for (let i = off; i < Math.min(total, off + PAGE); i++) rows.push({ item: { item_id: 1000 + i }, current: { min_unit: 50 }, stats: { market_value: i === 0 ? null : 70 } });
+      return json({ as_of: '2026-12-05T20:00:00Z', total, rows });
+    }
+    return json({ as_of: '2026-12-05T20:00:00Z', rows: [] });
+  };
+  const mk = createMarket({ fetch, now: () => t, sleep: async (ms) => { t += ms; } });
+  assert.match(mk.pricesLua(), /SpellmindPricesData = nil/, 'none yet');
+  assert.equal(await mk.updateFull(), false, 'no house yet');
+  await mk.update(game(BAGS));
+  assert.equal(await mk.updateFull(), true);
+  const lua = mk.pricesLua();
+  assert.match(lua, /SpellmindPricesData = \{ house = "all US houses", at = \d+, items = \{/);
+  assert.match(lua, /\[1000\]=50,\[1001\]=70/, 'the market value, else the lowest');
+  assert.match(lua, /\[1202\]=70\n\} \}/, 'all pages');
+  assert.equal(asked.filter(u => u.includes('offset=')).length, 3, 'two pages, one asked twice (busy)');
+  assert.equal(await mk.updateFull(), false, 'not again soon');
+  t += FULL_MS + 1;
+  assert.equal(await mk.updateFull(), true, 'a few hours on: again');
+});

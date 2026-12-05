@@ -160,7 +160,8 @@ function copyAddon(src, dst) {
   realDirAt(dst);
   let files = 0;
   for (const e of fs.readdirSync(src, { withFileTypes: true })) {
-    if (e.name === 'sig' || (e.name === 'Inbox.lua' && lstat(path.join(dst, 'Inbox.lua'))?.isFile())) continue;
+    // Inbox.lua and Prices.lua (the auction house's prices, core/market/market.mjs): the app's, once there.
+    if (e.name === 'sig' || ((e.name === 'Inbox.lua' || e.name === 'Prices.lua') && lstat(path.join(dst, e.name))?.isFile())) continue;
     if (e.name === 'Roads.lua' && lstat(path.join(dst, 'Roads.lua'))?.isFile() && roadsDay(path.join(dst, 'Roads.lua')) >= roadsDay(path.join(src, 'Roads.lua'))) continue;
     const from = path.join(src, e.name);
     const to = path.join(dst, e.name);
@@ -205,7 +206,7 @@ export function addonState({ flavorDir, source = ADDON_SOURCE } = {}) {
   let changed = 0, added = 0;
   const walk = (src, to) => {
     for (const e of fs.readdirSync(src, { withFileTypes: true })) {
-      if (e.name === 'sig' || e.name === 'Inbox.lua' || e.name === 'Roads.lua') continue; // the app's to keep
+      if (e.name === 'sig' || e.name === 'Inbox.lua' || e.name === 'Roads.lua' || e.name === 'Prices.lua') continue; // the app's to keep
       const from = path.join(src, e.name), there = path.join(to, e.name);
       if (e.isDirectory()) walk(from, there);
       else if (e.isFile()) {

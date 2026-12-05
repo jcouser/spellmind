@@ -16,6 +16,8 @@
 //     enrich(game): the game data with each bag item's prices, for the AI
 //     status(): what the app's window shows, with the houses it can pick from
 //     forget(): find the player's house again
+//     updateFull(): the whole house's prices, every FULL_MS → true when new
+//     pricesLua(): those as the addon's Prices.lua (items not in the bags: loot, a vendor's), or null
 //   }
 //   setting(): 'auto' | 'all' | a house_key (number) | 'off'
 import fs from 'node:fs';
@@ -27,6 +29,11 @@ export const GAP_MS = 1100; // between two requests (Forever AH: about one a sec
 export const IDS_PER_REQUEST = 50;
 export const ITEMS_MAX = 200; // prices kept and sent
 export const HOUSES_MS = 24 * 60 * 60 * 1000; // the house list, kept a day
+export const FULL_MS = 6 * 60 * 60 * 1000; // the whole house's prices (Prices.lua), this often
+export const PAGE = 200; // Forever AH's most rows a request
+export const PAGES_MAX = 60; // 12,000 items at most
+export const BUSY_TRIES = 3; // "server busy": tried again, a few seconds apart
+export const BUSY_WAIT_MS = 4000;
 export const DETECT_MIN = 3; // items priced both in the scan and at a house, to compare them
 export const DETECT_CLOSE = 0.25; // the best house's typical difference at most this (log ratio, about 28%)
 export const DETECT_CLEAR = 0.7; // and this much below the next best's
@@ -50,15 +57,28 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
   let asOf = null, lastError = null, busy = false, lastAt = 0;
   let where = null; // the game's { region, faction }, for the window's choices
 
-  // One request at a time, GAP_MS apart.
-  async function get(path) {
-    const wait = lastAt + GAP_MS - now();
-    if (wait > 0) await sleep(wait);
-    lastAt = now();
-    let res;
-    try { res = await fetch(`${FAH}${path}`, { headers: { accept: 'application/json' }, redirect: 'manual' }); } catch (e) { throw new Error(`network: ${e?.message || e}`); }
-    if (!res.ok) throw new Error(`status ${res.status}`);
-    return res.json();
+  // One request at a time (queued), GAP_MS apart; "server busy" tried again a few times.
+  let queue = Promise.resolve();
+  function get(path) {
+    const run = queue.then(() => getNow(path));
+    queue = run.catch(() => {});
+    return run;
+  }
+  async function getNow(path) {
+    for (let tries = 1; ; tries++) {
+      const wait = lastAt + GAP_MS - now();
+      if (wait > 0) await sleep(wait);
+      lastAt = now();
+      let res;
+      try { res = await fetch(`${FAH}${path}`, { headers: { accept: 'application/json' }, redirect: 'manual' }); } catch (e) { throw new Error(`network: ${e?.message || e}`); }
+      let body = null;
+      if (res.ok) { try { body = await res.json(); } catch { body = null; } }
+      const busy = res.status === 429 || res.status === 503 || (body && typeof body.error === 'string' && /busy/i.test(body.error));
+      if (busy && tries < BUSY_TRIES) { await sleep(BUSY_WAIT_MS); continue; }
+      if (!res.ok) throw new Error(`status ${res.status}`);
+      if (!body || body.error) throw new Error(body?.error ? String(body.error).slice(0, 60) : 'bad reply');
+      return body;
+    }
   }
   async function houseList() {
     if (houses && now() - housesAt < HOUSES_MS) return houses;
@@ -213,5 +233,51 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
     delete saved.found[id]; delete saved.tried[id]; save();
     if (house?.kind === 'found') { house = null; prices.clear(); }
   }
-  return { update, table, enrich, status, forget };
+  // The whole house (the player, 2026-12-05: "add Auction to the tooltips of items still on
+  // corpses"): every item's market value (else its lowest), page by page, into Prices.lua, which the
+  // game reads at login and /reload. The bags' own stay live in the slot.
+  let full = null, fullAt = 0, fullBusy = false;
+  async function updateFull() {
+    if (setting() === 'off' || !house || fullBusy) return false;
+    if (full && full.key === house.key && now() - fullAt < FULL_MS) return false;
+    fullBusy = true;
+    try {
+      const items = new Map();
+      let total = Infinity, at = null;
+      for (let page = 0; page < PAGES_MAX && page * PAGE < total; page++) {
+        const j = await get(`/v1/houses/${house.key}/market?limit=${PAGE}&offset=${page * PAGE}`);
+        total = Number.isFinite(j?.total) ? j.total : 0;
+        if (j?.as_of) at = j.as_of;
+        const rows = Array.isArray(j?.rows) ? j.rows : [];
+        if (!rows.length) break;
+        for (const row of rows) {
+          const id = row?.item?.item_id;
+          const v = num(row?.stats?.market_value) ?? num(row?.current?.min_unit);
+          if (Number.isInteger(id) && v !== null && v > 0) items.set(id, Math.round(v));
+        }
+      }
+      if (!items.size) return false;
+      const t = at ? Math.floor(Date.parse(at) / 1000) : null;
+      full = { key: house.key, label: house.label, at: Number.isFinite(t) ? t : null, items };
+      fullAt = now();
+      log('market-full', { house: house.kind, items: items.size });
+      return true;
+    } catch (e) {
+      lastError = String(e?.message || e).slice(0, 120);
+      log('market-error', { error: lastError, full: true });
+      fullAt = now() - FULL_MS + 15 * 60 * 1000; // tried again in a quarter of an hour
+      return false;
+    } finally { fullBusy = false; }
+  }
+  function pricesLua() {
+    const head = '-- Spellmind: auction house prices from Forever AH (forever-ah.com), for items not in your bags (loot, a\n'
+      + '-- vendor\'s). Written by the Spellmind app every few hours, read at login and /reload; nil until then.\n';
+    if (setting() === 'off' || !full) return `${head}SpellmindPricesData = nil\n`;
+    const label = String(full.label || '').replace(/[^\w ()#,.-]/g, '').slice(0, 40);
+    const ids = [...full.items.keys()].sort((a, b) => a - b);
+    const lines = [];
+    for (let i = 0; i < ids.length; i += 20) lines.push(ids.slice(i, i + 20).map(id => `[${id}]=${full.items.get(id)}`).join(','));
+    return `${head}SpellmindPricesData = { house = "${label}", at = ${full.at ?? 'nil'}, items = {\n${lines.join(',\n')}\n} }\n`;
+  }
+  return { update, table, enrich, status, forget, updateFull, pricesLua };
 }

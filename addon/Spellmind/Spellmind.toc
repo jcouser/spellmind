@@ -28,6 +28,7 @@ Professions.lua
 Trainer.lua
 Settings.lua
 Dungeons.lua
+Prices.lua
 Gold.lua
 Guide.lua
 World.lua

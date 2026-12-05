@@ -61,6 +61,7 @@ function Methods.SetVerticalScroll(self, v) self.vscroll = v end
 function Methods.GetVerticalScroll(self) return self.vscroll or 0 end
 function Methods.GetVerticalScrollRange(self) return self.range or 0 end
 function Methods.AddLine(self, text) self.added = self.added or {}; table.insert(self.added, tostring(text)) end
+function Methods.AddDoubleLine(self, l, r) self.added = self.added or {}; table.insert(self.added, tostring(l) .. " = " .. tostring(r)) end
 function Methods.SetOwner(self, owner, anchor) self.owner = owner; self.added = {} end
 function Methods.GetOwner(self) return self.owner end
 function Methods.GetItem(self) if self.item then return self.item:match("%[(.-)%]"), self.item end end

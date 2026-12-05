@@ -226,12 +226,18 @@ function T.OnTooltip(tooltip, data)
 	-- What the Gear tab knows, where the player looks (the player asked, 2026-11-12): sell advice and
 	-- what the item is to the character's professions. At most these two more lines.
 	T.extra = {}
-	for _, fn in ipairs({ T.SellLine, T.ProfLine, T.AHLine }) do
+	for _, fn in ipairs({ T.SellLine, T.ProfLine }) do
 		local ok2, l = pcall(fn, link, data)
 		if ok2 and type(l) == "string" then
 			tooltip:AddLine(l, 1, 1, 1, true)
 			T.extra[#T.extra + 1] = l
 		end
+	end
+	-- The auction house's price: its own line, as Auctionator's "Auction" is.
+	local okAH, left, right = pcall(T.AHPrice, link, data)
+	if okAH and left and type(tooltip.AddDoubleLine) == "function" then
+		tooltip:AddDoubleLine(left, right, 1, 0.82, 0, 1, 1, 1)
+		T.extra[#T.extra + 1] = left .. " " .. right
 	end
 end
 
@@ -253,20 +259,33 @@ local function Soulbound(data)
 	return false
 end
 
--- The auction house's price (the app's, from Forever AH; the player, 2026-12-05): "auction house 18s
--- (lowest 16s)", and which house, faintly. Its market value leads: the lowest listing can be one
--- odd 1c one (seen live on the US pool). Forever AH's "sold per day" counts what leaves the house,
--- expired too (52,509 Linen Cloth a day with 19,421 listed), so it isn't shown. Not for what can't
--- be sold there.
-function T.AHLine(link, data)
+-- How many in the stack the tooltip is for (the item's guid, as the game gives it for a bag slot),
+-- or 1.
+local function StackOf(data)
+	local guid = type(data) == "table" and data.guid
+	if type(guid) ~= "string" or not C_Item or type(C_Item.GetItemLocation) ~= "function" or type(C_Item.GetStackCount) ~= "function" then return 1 end
+	local loc = ns.Try(C_Item.GetItemLocation, guid)
+	local n = loc and tonumber((ns.Try(C_Item.GetStackCount, loc)))
+	return n and n > 1 and math.floor(n) or 1
+end
+
+-- The auction house's price (the app's, from Forever AH) as its own line, like Auctionator's
+-- "Auction" (the player, 2026-12-05: "best as its own line item similar to 'Auction'"): left
+-- "Spellmind AH", right "18s (lowest 16s)"; holding Shift, the stack's ("Spellmind AH x20").
+-- Its market value leads: the lowest listing can be one odd 1c one (seen live on the US pool).
+-- Forever AH's "sold per day" counts what leaves the house, expired too (52,509 Linen Cloth a day
+-- with 19,421 listed), so it isn't shown. Not for what can't be sold there.
+-- → left, right, or nil.
+function T.AHPrice(link, data)
 	if type(link) ~= "string" or not (ns.Gold and ns.Gold.Price) then return nil end
 	local id = tonumber(link:match("item:(%d+)"))
 	local p = id and ns.Gold.Price(id)
 	if not p or Soulbound(data) then return nil end
+	local n = (type(IsShiftKeyDown) == "function" and IsShiftKeyDown()) and StackOf(data) or 1
 	local main = p.market or p.min
-	local text = "auction house " .. Money(main)
-	if p.market and math.abs(p.market - p.min) >= math.max(1, p.market * 0.05) then text = text .. " (lowest " .. Money(p.min) .. ")" end
-	return T.PREFIX .. text .. (p.house and (" |cff888888(" .. ns.Escape(p.house) .. ")|r") or "")
+	local right = Money(main * n)
+	if p.market and math.abs(p.market - p.min) >= math.max(1, p.market * 0.05) then right = right .. " |cff888888(lowest " .. Money(p.min * n) .. ")|r" end
+	return "Spellmind AH" .. (n > 1 and (" x" .. n) or ""), right
 end
 
 -- Sell advice: grey junk; gear that can't be used or is worse than what's worn (safe to sell when

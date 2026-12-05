@@ -240,7 +240,7 @@ Each feature lists: **what the player gets**, **triggers**, **UI**, **data** (�
 
 **Data:**
 - ✓ `bags` (junk, sell value per item would be new: ✗ add `sell` to bag items).
-- Auction prices: Auctionator's last scan when it's installed (its public API), and the app's from Forever AH (core/market/market.mjs, 2026-12-05): the bags' items, from the region's pool or the player's own house (found from Auctionator's scan, or picked in the app). They show in item tooltips as their own line, like Auctionator's "Auction" ("Spellmind AH    18s (lowest 16s)", the stack's with Shift: the market value first, as the lowest listing can be an odd 1c one; Forever AH's sold-per-day isn't used, it counts expired auctions too), rank the Gold tab's "On the auction house", and go to the AI beside each bag item (`ah: { lowest, market }`).
+- Auction prices: Auctionator's last scan when it's installed (its public API), and the app's from Forever AH (core/market/market.mjs, 2026-12-05): the bags' items, from the region's pool or the player's own house (found from Auctionator's scan, or picked in the app). They show in item tooltips as their own line, like Auctionator's "Auction" ("Auction    18s (lowest 16s)", in Spellmind's purple, the stack's with Shift: the market value first, as the lowest listing can be an odd 1c one; Forever AH's sold-per-day isn't used, it counts expired auctions too), rank the Gold tab's "On the auction house", and go to the AI beside each bag item (`ah: { lowest, market }`).
 
 ### 3.7 Dungeon prep
 

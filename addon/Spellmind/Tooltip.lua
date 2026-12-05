@@ -246,7 +246,7 @@ end
 function T.AddAH(tooltip, link, data)
 	local okAH, left, right = pcall(T.AHPrice, link, data)
 	if okAH and left and type(tooltip.AddDoubleLine) == "function" then
-		tooltip:AddDoubleLine(left, right, 1, 0.82, 0, 1, 1, 1)
+		tooltip:AddDoubleLine(left, right, 0x9d / 255, 0x7d / 255, 1, 1, 1, 1) -- Spellmind's purple (T.PREFIX)
 		T.extra = T.extra or {}
 		T.extra[#T.extra + 1] = left .. " " .. right
 		return true
@@ -308,7 +308,7 @@ end
 
 -- The auction house's price (the app's, from Forever AH) as its own line, like Auctionator's
 -- "Auction" (the player, 2026-12-05: "best as its own line item similar to 'Auction'"): left
--- "Spellmind AH", right "18s (lowest 16s)"; holding Shift, the stack's ("Spellmind AH x20").
+-- "Auction" in Spellmind's purple, right "18s (lowest 16s)"; holding Shift, the stack's ("Auction x20").
 -- Its market value leads: the lowest listing can be one odd 1c one (seen live on the US pool).
 -- Forever AH's "sold per day" counts what leaves the house, expired too (52,509 Linen Cloth a day
 -- with 19,421 listed), so it isn't shown. Not for what can't be sold there.
@@ -322,7 +322,7 @@ function T.AHPrice(link, data)
 	local main = p.market or p.min
 	local right = Money(main * n)
 	if p.market and math.abs(p.market - p.min) >= math.max(1, p.market * 0.05) then right = right .. " |cff888888(lowest " .. Money(p.min * n) .. ")|r" end
-	return "Spellmind AH" .. (n > 1 and (" x" .. n) or ""), right
+	return "Auction" .. (n > 1 and (" x" .. n) or ""), right
 end
 
 -- Sell advice: grey junk; gear that can't be used or is worse than what's worn (safe to sell when

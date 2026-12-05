@@ -111,24 +111,24 @@ test('Gold: the app\'s auction house prices (Forever AH) without Auctionator, ke
   assert.equal(vm.evaluate('NS.db.prices.items[2318][1]'), '200', 'kept in SpellmindDB');
   const ahp = (link, data = '{ lines = {} }') => Object.values(vm.json(`{ NS.Tooltip.AHPrice(${link}, ${data}) }`) || {});
   const line = ahp('STUB.ItemLink(2318)').join(' = ');
-  assert.match(line, /^Spellmind AH = 2s 60c .*\(lowest 2s\)/, 'its own line, the market value first');
+  assert.match(line, /^Auction = 2s 60c .*\(lowest 2s\)/, 'its own line, the market value first');
   assert.doesNotMatch(line, /sold/);
-  assert.deepEqual(ahp('STUB.ItemLink(2589)'), ['Spellmind AH', '50c'], 'no market value: the lowest alone');
+  assert.deepEqual(ahp('STUB.ItemLink(2589)'), ['Auction', '50c'], 'no market value: the lowest alone');
   assert.deepEqual(ahp('"|Hitem:4306::::|h[Silk Cloth]|h"'), [], 'not priced: no line');
   assert.deepEqual(ahp('STUB.ItemLink(2318)', '{ lines = { { leftText = "Soulbound" } } }'), [], 'soulbound: none');
   // Holding Shift: the stack's (its guid, as a bag slot's tooltip has it).
   vm.run('C_Item.GetItemLocation = function(g) return g == "G1" and { g = g } or nil end; C_Item.GetStackCount = function(loc) return 20 end; STUB.shift = true');
-  assert.match(ahp('STUB.ItemLink(2318)', '{ lines = {}, guid = "G1" }').join(' = '), /^Spellmind AH x20 = 52s .*\(lowest 40s\)/);
+  assert.match(ahp('STUB.ItemLink(2318)', '{ lines = {}, guid = "G1" }').join(' = '), /^Auction x20 = 52s .*\(lowest 40s\)/);
   vm.run('STUB.shift = false');
   // On the tooltip itself.
   vm.run('STUB.ShowItem(GameTooltip, STUB.ItemLink(2318))');
-  assert.ok(Object.values(vm.json('GameTooltip.added') || {}).some(l => /^Spellmind AH = 2s 60c/.test(l)), JSON.stringify(vm.json('GameTooltip.added')));
+  assert.ok(Object.values(vm.json('GameTooltip.added') || {}).some(l => /^Auction = 2s 60c/.test(l)), JSON.stringify(vm.json('GameTooltip.added')));
   // With the game's Sell Price line: right under it, before Spellmind's other lines, once.
   vm.run('STUB.sellLine = true; STUB.ShowItem(GameTooltip, STUB.ItemLink(2318)); STUB.sellLine = nil');
   const added = Object.values(vm.json('GameTooltip.added') || {});
   assert.equal(added[0], 'Sell Price:');
-  assert.match(added[1], /^Spellmind AH = 2s 60c/, JSON.stringify(added));
-  assert.equal(added.filter(l => /Spellmind AH/.test(l)).length, 1, 'not again at the bottom');
+  assert.match(added[1], /^Auction = 2s 60c/, JSON.stringify(added));
+  assert.equal(added.filter(l => /Auction/.test(l)).length, 1, 'not again at the bottom');
   // Auctionator's scan first when there is one.
   vm.run('Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(_, id) return ({ [2318] = 300 })[id] end } } }');
   const ah2 = drawn(vm, 'gold').find(x => x.text === 'On the auction house');

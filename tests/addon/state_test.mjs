@@ -427,6 +427,29 @@ test('the parts go only with a question: none on the strip after the hello, all 
   assert.ok(!parts.includes('quests'), 'and only that');
 });
 
+test('an app with auction house prices (caps "prices") gets char and bags alone after login and at the auction house, nothing on a change (seen in game, 2026-12-05: no prices, the app had no bags)', () => {
+  const vm = newVM({ db: DB }).login().advance(3.1); // the default: not EAGER
+  const caps = ['state', 'z', 'prices'];
+  answer(vm, { caps });
+  assert.deepEqual(stateRecords(vm).map(r => r.args.part), ['char', 'bags'], 'after the hello: those two only');
+  const got = drain(vm, caps);
+  assert.deepEqual(Object.keys(got).sort(), ['bags', 'char']);
+  assert.equal(stateRecords(vm).length, 0, 'the app has them: off the strip');
+  vm.run('STUB.player.money = STUB.player.money + 500; STUB.FireEvent("PLAYER_MONEY")');
+  vm.advance(3);
+  assert.equal(stateRecords(vm).length, 0, 'a change alone puts nothing on screen');
+  vm.run('STUB.FireEvent("AUCTION_HOUSE_SHOW")');
+  assert.deepEqual(stateRecords(vm).map(r => r.args.part), ['char'], 'the auction house: what changed of the two');
+  drain(vm, caps);
+  // A question still brings everything.
+  vm.slash('what race am I?');
+  assert.ok(stateRecords(vm).some(r => r.args.part === 'talents'), 'every part with a question');
+  // Without the cap (an older app, or prices off): nothing after the hello.
+  const old = newVM({ db: DB }).login().advance(3.1);
+  answer(old);
+  assert.equal(stateRecords(old).length, 0);
+});
+
 test('privacy: quest text the game wrote the name into goes with the name blanked; the name is in nothing sent or saved; only ns.Redact reads it', async () => {
   const fs = await import('node:fs');
   const path = await import('node:path');

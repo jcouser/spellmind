@@ -1039,11 +1039,24 @@ function S.OnCombatEnd()
 	if R.stateCombat and R.stateDirty and (R.stateWanted or S.EAGER) then S.Build() end
 end
 
+-- The app's auction house prices (core/market/market.mjs, the app's caps list "prices") need the
+-- bags' items, which otherwise go only with a question (seen in game, 2026-12-05: no prices, the app
+-- had no bags). So char and bags alone go, once after login and when the auction house opens or
+-- closes (Auctionator's scan prices in the bags part find the player's house); nothing on each change.
+S.PRICE_PARTS = { char = true, bags = true }
+function S.WantForPrices()
+	if not S.Active() or not R.caps.prices or not R.helloAnswered then return end
+	if not R.stateWanted then R.stateOnly = S.PRICE_PARTS end
+	R.stateWanted = true
+	S.Build()
+end
+
 -- C.Send, before the message's record: the state built, then st= for the message, the parts the
 -- app hasn't confirmed as part:seq (empty: it has them all), or nil (no game data: sharing is off
 -- or the app doesn't take it).
 function S.BeforeSend()
 	if not S.Active() then return nil end
+	R.stateOnly = nil -- a question wants every part
 	S.Build(true)
 	local me = S.Me()
 	local out = {}
@@ -1096,7 +1109,7 @@ function S.Entries()
 	if not R.stateWanted and not S.EAGER then return out end
 	for _, p in ipairs(S.PARTS) do
 		local rec = me.parts[p]
-		if type(rec) == "table" and not rec.ok and type(rec.json) == "string" then
+		if type(rec) == "table" and not rec.ok and type(rec.json) == "string" and (not R.stateOnly or R.stateOnly[p]) then
 			local body = Body(p, rec)
 			if body then
 				local args = { { "cur", db.cursor }, { "sid", me.sid }, { "part", p }, { "seq", rec.seq } }
@@ -1164,9 +1177,11 @@ function S.OnBridge(bridge)
 		-- Every part the last question named is the app's now: none goes until the next question.
 		if R.stateWanted then
 			local left = false
-			for _, rec in pairs(me.parts) do if type(rec) == "table" and not rec.ok then left = true end end
-			if not left then R.stateWanted = nil end
+			for p, rec in pairs(me.parts) do if type(rec) == "table" and not rec.ok and (not R.stateOnly or R.stateOnly[p]) then left = true end end
+			if not left then R.stateWanted, R.stateOnly = nil, nil end
 		end
+		-- After login: the bags for the app's prices.
+		if answered and caps.prices then S.WantForPrices() end
 	end
 	ns.Link.RefreshStrip()
 end
@@ -1265,3 +1280,6 @@ for _, ev in ipairs({ "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE_DELAYED", "QUEST_L
 	ns.On(ev, function() S.Dirty() end)
 end
 ns.On("PLAYER_REGEN_ENABLED", S.OnCombatEnd)
+for _, ev in ipairs({ "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED" }) do
+	ns.On(ev, function() pcall(S.WantForPrices) end)
+end

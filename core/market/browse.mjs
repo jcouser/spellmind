@@ -10,7 +10,7 @@
 // a search's words, an item's id, a house.
 import fs from 'node:fs';
 import path from 'node:path';
-import { FAH, GAP_MS, BUSY_TRIES, BUSY_WAIT_MS } from './market.mjs';
+import { FAH, GAP_MS, BUSY_TRIES, BUSY_WAIT_MS, REQUEST_MS, within } from './market.mjs';
 
 export const CACHE_MS = 10 * 60 * 1000; // an answer kept this long (Forever AH: about hourly)
 export const HOUSES_MS = 24 * 60 * 60 * 1000;
@@ -67,7 +67,7 @@ export function createBrowse({ fetch, now = Date.now, sleep = (ms) => new Promis
       if (wait > 0) await sleep(wait);
       lastAt = now();
       let res;
-      try { res = await fetch(`${FAH}${p}`, { headers: { accept: raw ? 'image/jpeg' : 'application/json' }, redirect: 'manual' }); } catch (e) { throw new Error(`network: ${e?.message || e}`); }
+      try { res = await within(REQUEST_MS, signal => fetch(`${FAH}${p}`, { headers: { accept: raw ? 'image/jpeg' : 'application/json' }, redirect: 'manual', signal })); } catch (e) { throw new Error(`network: ${e?.message || e}`); }
       if ((res.status === 429 || res.status === 503) && tries < BUSY_TRIES) { await sleep(BUSY_WAIT_MS); continue; }
       if (!res.ok) throw new Error(`status ${res.status}`);
       if (raw) return Buffer.from(await res.arrayBuffer());

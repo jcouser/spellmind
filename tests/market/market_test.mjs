@@ -272,9 +272,11 @@ test('market: a question\'s items priced for the AI (matched in the app; only th
     }
     if (u.pathname.endsWith('/deals')) return json({ rows: u.searchParams.get('mode') === 'market' ? [{ item: { item_id: 4306, name: 'Silk Cloth' }, quantity: 20, unit_buyout: 150, market_value: 208, sold_per_day: 9, discount_pct: 28 }] : [] });
     const ids = u.searchParams.get('ids');
+    if (ids && slow) return new Promise(() => {}); // never answers
     if (ids) return json({ rows: ids.split(',').map(Number).map(id => ({ item: { item_id: id }, current: { min_unit: 90 }, stats: { market_value: id + 1, trend_pct: -3.4 } })) });
     return json({ rows: [] });
   };
+  let slow = false;
   const mk = createMarket({ fetch, now: () => t, sleep: async (ms) => { t += ms; } });
   await mk.update(game(BAGS));
   await mk.updateFull();
@@ -285,10 +287,28 @@ test('market: a question\'s items priced for the AI (matched in the app; only th
   assert.deepEqual(names(await ask('cheapest way to get 20 silk bolts?')), ['Bolt of Silk Cloth', 'Silk Cloth'], 'the bolts, and the cloth to compare');
   const silk = await ask('Is Silk Cloth worth selling?');
   assert.deepEqual(names(silk), ['Silk Cloth'], 'the whole name: that one');
-  assert.deepEqual(silk.items[0], { name: 'Silk Cloth', market: '43s 7c', lowestNow: '90c', trendPct: -3 }, 'its prices now, in gold, silver and copper');
+  assert.deepEqual(silk.items[0], { name: 'Silk Cloth', typicalPrice: '43s 7c', buyNowFrom: '90c', trendPct: -3 }, 'its prices now, in gold, silver and copper');
+  assert.match(silk.house, /forever-ah\.com/, 'the real source, by name and address');
+  assert.match(silk.note, /buying wants buyNowFrom/);
+  // A price question leaves out what it doesn't need, so the bags fit.
+  const full = (await mk.forTurn({ state: { char: {}, bags: { items: [] }, world: { npcs: [] }, rep: {}, talents: {}, spells: {} } }, 'what can I buy silk for?')).state;
+  assert.deepEqual(Object.keys(full).sort(), ['bags', 'char', 'market']);
+  // Forever AH slow: the cheapest listing from the last download.
+  slow = true;
+  const late = await ask('what can I buy Silk Cloth for?');
+  slow = false;
+  assert.deepEqual(late.items[0], { name: 'Silk Cloth', typicalPrice: '43s 6c', buyNowFrom: '1s' }, 'the download\'s: its market value and cheapest listing');
   assert.deepEqual(silk.deals, [{ name: 'Silk Cloth', price: '1s 50c', worth: '2s 8c', count: 20 }]);
   assert.match(silk.house, /Forever AH/);
   assert.ok(!asked.some(u => /silk|worth|selling/i.test(u)), 'the question never leaves the app');
   assert.equal((await mk.forTurn(game(BAGS), 'how do I level skinning?')).state.market, undefined, 'not about prices, no whole name: nothing');
   assert.deepEqual(names(await ask('where do I train with a Skinning Knife?')), ['Skinning Knife'], 'a whole name: that one');
+});
+
+test('market: a request that never answers ends in a timeout, so it can\'t hold the queue', async () => {
+  const { within } = await import('../../core/market/market.mjs');
+  let aborted = false;
+  await assert.rejects(within(20, signal => new Promise(() => { signal?.addEventListener('abort', () => { aborted = true; }); })), /timeout/);
+  assert.equal(aborted, true, 'the request itself aborted');
+  assert.equal(await within(1000, async () => 7), 7);
 });

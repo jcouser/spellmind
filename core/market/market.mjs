@@ -36,6 +36,14 @@ export const PAGE = 200; // Forever AH's most rows a request
 export const PAGES_MAX = 60; // 12,000 items at most
 export const BUSY_TRIES = 5; // "server busy" (or a 503, seen 2026-12-06): tried again, a while apart
 export const BUSY_WAIT_MS = 6000;
+export const REQUEST_MS = 30000; // one request, answer and body, at most this long (a hung one held the queue)
+// p, or a "timeout" error after ms (the request itself aborted where the fetch takes a signal).
+export function within(ms, run) {
+  const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+  let timer;
+  const late = new Promise((_, no) => { timer = setTimeout(() => { ctl?.abort(); no(new Error('timeout')); }, ms); });
+  return Promise.race([run(ctl?.signal), late]).finally(() => clearTimeout(timer));
+}
 export const RETRY_MS = 5 * 60 * 1000; // a background job (deals, the whole house) that failed: again after this
 export const DEALS_MS = 60 * 60 * 1000; // the deals the addon's Market tab shows, this often
 export const DEALS_SENT = { market: 10, vendor: 5 }; // at most, in the slot
@@ -79,9 +87,13 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
       if (wait > 0) await sleep(wait);
       lastAt = now();
       let res;
-      try { res = await fetch(`${FAH}${path}`, { headers: { accept: 'application/json' }, redirect: 'manual' }); } catch (e) { throw new Error(`network: ${e?.message || e}`); }
       let body = null;
-      if (res.ok) { try { body = await res.json(); } catch { body = null; } }
+      try {
+        await within(REQUEST_MS, async (signal) => {
+          res = await fetch(`${FAH}${path}`, { headers: { accept: 'application/json' }, redirect: 'manual', signal });
+          if (res.ok) { try { body = await res.json(); } catch { body = null; } }
+        });
+      } catch (e) { throw new Error(`network: ${e?.message || e}`); }
       const busy = res.status === 429 || res.status === 503 || (body && typeof body.error === 'string' && /busy/i.test(body.error));
       if (busy && tries < BUSY_TRIES) { await sleep(BUSY_WAIT_MS); continue; }
       if (!res.ok) throw new Error(`status ${res.status}`);
@@ -273,21 +285,21 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
   if (fullFile) {
     try {
       const c = JSON.parse(fs.readFileSync(fullFile, 'utf8'));
-      if (c && c.v === 2 && Number.isInteger(c.key) && Array.isArray(c.items) && Number.isFinite(c.fetchedAt)) cached = c;
+      if (c && c.v === 3 && Number.isInteger(c.key) && Array.isArray(c.items) && Number.isFinite(c.fetchedAt)) cached = c;
     } catch { /* none yet */ }
   }
   function saveFull() {
     if (!fullFile || !full) return;
     try {
       fs.writeFileSync(fullFile, JSON.stringify({ key: full.key, label: full.label, at: full.at, fetchedAt: fullAt,
-        v: 2, items: [...full.items], meta: [...full.meta].map(([id, m]) => [id, m.name, m.q, m.c ?? null, m.s ?? null, m.r ?? null, m.l ?? null]) }));
+        v: 3, items: [...full.items], lows: [...(full.lows || new Map())], meta: [...full.meta].map(([id, m]) => [id, m.name, m.q, m.c ?? null, m.s ?? null, m.r ?? null, m.l ?? null]) }));
     } catch (e) { log('market-save-failed', { code: e?.code || 'error', full: true }); }
   }
   async function updateFull() {
     if (setting() === 'off' || !house || fullBusy) return false;
     if (full && full.key === house.key && now() - fullAt < FULL_MS) return false;
     if (!full && cached && cached.key === house.key && now() - cached.fetchedAt < FULL_MS) {
-      full = { key: cached.key, label: house.label, at: cached.at ?? null, items: new Map(cached.items),
+      full = { key: cached.key, label: house.label, at: cached.at ?? null, items: new Map(cached.items), lows: new Map(Array.isArray(cached.lows) ? cached.lows : []),
         meta: new Map((cached.meta || []).map(([id, name, q, c, s, r, l]) => [id, { name, q, ...(c ? { c, s, r, l } : {}) }])) };
       fullAt = cached.fetchedAt;
       cached = null;
@@ -297,7 +309,7 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
     cached = null;
     fullBusy = true;
     try {
-      const items = new Map(), meta = new Map();
+      const items = new Map(), meta = new Map(), lows = new Map();
       let total = Infinity, at = null;
       // Its progress, for the Market tab (the player, 2026-12-06: "report on download progress").
       loading = { done: 0, pages: null };
@@ -315,6 +327,9 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
           const v = num(row?.stats?.market_value) ?? num(row?.current?.min_unit);
           if (Number.isInteger(id) && v !== null && v > 0) {
             items.set(id, Math.round(v));
+            // The cheapest listing then (the AI's "buy now from" when Forever AH is slow to answer).
+            const low = num(row?.current?.min_unit);
+            if (low !== null && low > 0) lows.set(id, Math.round(low));
             // Its name and quality, for the addon's search (Market tab).
             const QL = { POOR: 0, COMMON: 1, UNCOMMON: 2, RARE: 3, EPIC: 4, LEGENDARY: 5 };
             if (typeof row.item.name === 'string' && row.item.name) {
@@ -329,7 +344,7 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
       }
       if (!items.size) return false;
       const t = at ? Math.floor(Date.parse(at) / 1000) : null;
-      full = { key: house.key, label: house.label, at: Number.isFinite(t) ? t : null, items, meta };
+      full = { key: house.key, label: house.label, at: Number.isFinite(t) ? t : null, items, meta, lows };
       fullAt = now();
       saveFull();
       log('market-full', { house: house.kind, items: items.size });
@@ -457,15 +472,20 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
     }
     const items = named.map(({ id, m }) => {
       const p = now[id];
-      return { name: m.name, market: gsc(p?.v ?? full.items.get(id)), ...(p?.m ? { lowestNow: gsc(p.m) } : {}), ...(Number.isFinite(p?.t) ? { trendPct: Math.round(p.t) } : {}),
+      const low = p?.m ?? full.lows?.get(id);
+      return { name: m.name, typicalPrice: gsc(p?.v ?? full.items.get(id)), ...(low ? { buyNowFrom: gsc(low) } : {}), ...(Number.isFinite(p?.t) ? { trendPct: Math.round(p.t) } : {}),
         ...(m.r ? { reqLevel: m.r } : {}) };
     });
     const dealList = moneyish && deals && dealsKey === house.key ? deals.slice(0, 8).map(d => ({ name: d[6], price: gsc(d[1]), ...(d[4] === 'v' ? { vendorPays: gsc(d[2]) } : { worth: gsc(d[2]) }), count: d[3] })) : [];
     if (!items.length && !dealList.length) return g;
-    const state = isObj(g?.state) ? g.state : {};
-    return { ...g, state: { ...state, market: {
-      house: `${house.label}, from Forever AH`,
-      note: "Auction house prices: 'market' is a typical price lately (Forever AH's 14-day value), 'lowestNow' the cheapest listing this hour. Items matched by name to the question; a name may match more than the player meant.",
+    // A question about prices: the parts it doesn't need left out, so the bags fit (seen in game,
+    // 2026-12-06: "what can I buy silk for" sent no bag items, the data at its limit).
+    const { world, rep, talents, spells, ...state } = isObj(g?.state) ? g.state : {};
+    const kept = moneyish ? state : { ...state, ...(world ? { world } : {}), ...(rep ? { rep } : {}), ...(talents ? { talents } : {}), ...(spells ? { spells } : {}) };
+    return { ...g, state: { ...kept, market: {
+      // (seen: the AI cited "wowfah.com"; the real name and address)
+      house: `the player's auction house: ${house.label}. Prices from Forever AH (forever-ah.com), from Blizzard's Battle.net API`,
+      note: "Auction house prices for the items the question names (matched by name: a name may match more than the player meant). buyNowFrom: what one costs to buy now, the cheapest listing (this hour, or the last few hours). typicalPrice: what it usually sells for lately (Forever AH's 14-day value): the price to sell at. A question about buying wants buyNowFrom; about selling, typicalPrice.",
       ...(items.length ? { items } : {}), ...(dealList.length ? { deals: dealList } : {}),
     } } };
   }

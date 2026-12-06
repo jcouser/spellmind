@@ -184,6 +184,32 @@ function G.SpeedLean(link, slot)
 	return (want == "slow" and (s - 2) or (2 - s)) * G.SPEED_LEAN
 end
 
+-- The best way to wear a weapon, for a character with both hands filled (the player, 2026-12-05: a
+-- main-hand axe for a rogue was "worse than your dagger: safe to sell", while it belonged in the main
+-- hand with the dagger moved to the off hand, as the guide says: a slower main hand, a faster off
+-- hand). Each way it could go: in place of the main hand; in place of the off hand (a weapon there:
+-- the character dual-wields); in the main hand with the main hand's one-hander moved to the off
+-- hand. → { slot, gain, vs = the link it's compared with, swap = the link moved to the off hand }, the
+-- best of them, or nil (not a one-hand weapon, or a hand empty: SlotFor says).
+local ONE_HAND = { INVTYPE_WEAPON = true, INVTYPE_WEAPONMAINHAND = true, INVTYPE_WEAPONOFFHAND = true }
+function G.WeaponPlan(link, info)
+	info = info or Info(link)
+	local loc = info and info.equipLoc
+	if not ONE_HAND[loc or ""] then return nil end
+	local mh, oh = Worn(16), Worn(17)
+	if not mh then return nil end
+	local dual = oh and oh.info and tonumber(oh.info.classID) == 2 and ONE_HAND[oh.info.equipLoc or ""] or false
+	local function W(l, slot) return G.Weight(l) + G.SpeedLean(l, slot) end
+	local best
+	local function Try(p) if not best or p.gain > best.gain then best = p end end
+	if loc ~= "INVTYPE_WEAPONOFFHAND" then Try({ slot = 16, gain = W(link, 16) - W(mh.link, 16), vs = mh.link }) end
+	if dual and loc ~= "INVTYPE_WEAPONMAINHAND" then Try({ slot = 17, gain = W(link, 17) - W(oh.link, 17), vs = oh.link }) end
+	if dual and loc ~= "INVTYPE_WEAPONOFFHAND" and mh.info and mh.info.equipLoc == "INVTYPE_WEAPON" then
+		Try({ slot = 16, gain = W(link, 16) + W(mh.link, 17) - W(mh.link, 16) - W(oh.link, 17), vs = oh.link, swap = mh.link })
+	end
+	return best
+end
+
 -- Is link an upgrade for this character? Returns slot, a short reason ("empty slot", "+3 Agi, +4 ilvl").
 function G.Upgrade(link)
 	if type(link) ~= "string" then return nil end
@@ -211,6 +237,13 @@ function G.UpgradeNow(link)
 	local a = G.Weight(link) + G.SpeedLean(link, slot)
 	local b = G.Weight(worn.link) + G.SpeedLean(worn.link, slot)
 	local dIlvl = (tonumber(info.ilvl) or 0) - (tonumber(worn.info and worn.info.ilvl) or 0)
+	-- A weapon: the best way to wear it (a hand, or the main hand's moved over).
+	local plan = G.WeaponPlan(link, info)
+	if plan then
+		slot, a, b = plan.slot, plan.gain, 0
+		local vsInfo = Info(plan.vs)
+		dIlvl = (tonumber(info.ilvl) or 0) - (tonumber(vsInfo and vsInfo.ilvl) or 0)
+	end
 	if a > b + 0.5 or (a >= b and dIlvl >= 3) then
 		local line = ns.Tooltip.Line(link) or ""
 		line = line:gsub("^|cff9d7dffSpellmind:|r ", ""):gsub(" vs your .*$", "")

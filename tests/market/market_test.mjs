@@ -154,7 +154,8 @@ test('market: the whole house, page by page, into Prices.lua (loot and the rest)
     }
     return json({ as_of: '2026-12-05T20:00:00Z', rows: [] });
   };
-  const mk = createMarket({ fetch, now: () => t, sleep: async (ms) => { t += ms; } });
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sm-full-')), 'market.json');
+  const mk = createMarket({ fetch, file, now: () => t, sleep: async (ms) => { t += ms; } });
   assert.match(mk.pricesLua(), /SpellmindPricesData = nil/, 'none yet');
   assert.equal(await mk.updateFull(), false, 'no house yet');
   await mk.update(game(BAGS));
@@ -173,6 +174,14 @@ test('market: the whole house, page by page, into Prices.lua (loot and the rest)
   assert.equal(L.lua_tojsstring(st, -1), 'Silk "Cloth" \\ x|70');
   assert.equal(asked.filter(u => u.includes('offset=')).length, 3, 'two pages, one asked twice (busy)');
   assert.equal(await mk.updateFull(), false, 'not again soon');
+  // A restart within the hours: Prices.lua from what was kept on disk, Forever AH not asked.
+  const n = asked.filter(u => u.includes('offset=')).length;
+  const again = createMarket({ fetch, file, now: () => t, sleep: async (ms) => { t += ms; } });
+  await again.update(game(BAGS));
+  assert.equal(await again.updateFull(), true, 'written from disk');
+  assert.equal(asked.filter(u => u.includes('offset=')).length, n, 'no page asked');
+  assert.equal(again.pricesLua(), lua, 'the same file');
+  assert.equal(await again.updateFull(), false);
   t += FULL_MS + 1;
   assert.equal(await mk.updateFull(), true, 'a few hours on: again');
 });

@@ -258,9 +258,35 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
   // corpses"): every item's market value (else its lowest), page by page, into Prices.lua, which the
   // game reads at login and /reload. The bags' own stay live in the slot.
   let full = null, fullAt = 0, fullBusy = false;
+  // Kept on disk beside market.json (seen 2026-12-06: Forever AH slow, 15 s a page, so 8 minutes for
+  // the 31 pages after each restart): a restart within FULL_MS writes Prices.lua from it at once.
+  const fullFile = file ? file.replace(/\.json$/, '') + '-full.json' : null;
+  let cached = null;
+  if (fullFile) {
+    try {
+      const c = JSON.parse(fs.readFileSync(fullFile, 'utf8'));
+      if (c && Number.isInteger(c.key) && Array.isArray(c.items) && Number.isFinite(c.fetchedAt)) cached = c;
+    } catch { /* none yet */ }
+  }
+  function saveFull() {
+    if (!fullFile || !full) return;
+    try {
+      fs.writeFileSync(fullFile, JSON.stringify({ key: full.key, label: full.label, at: full.at, fetchedAt: fullAt,
+        items: [...full.items], meta: [...full.meta].map(([id, m]) => [id, m.name, m.q]) }));
+    } catch (e) { log('market-save-failed', { code: e?.code || 'error', full: true }); }
+  }
   async function updateFull() {
     if (setting() === 'off' || !house || fullBusy) return false;
     if (full && full.key === house.key && now() - fullAt < FULL_MS) return false;
+    if (!full && cached && cached.key === house.key && now() - cached.fetchedAt < FULL_MS) {
+      full = { key: cached.key, label: house.label, at: cached.at ?? null, items: new Map(cached.items),
+        meta: new Map((cached.meta || []).map(([id, name, q]) => [id, { name, q }])) };
+      fullAt = cached.fetchedAt;
+      cached = null;
+      log('market-full', { house: house.kind, items: full.items.size, kept: true });
+      return true;
+    }
+    cached = null;
     fullBusy = true;
     try {
       const items = new Map(), meta = new Map();
@@ -286,6 +312,7 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
       const t = at ? Math.floor(Date.parse(at) / 1000) : null;
       full = { key: house.key, label: house.label, at: Number.isFinite(t) ? t : null, items, meta };
       fullAt = now();
+      saveFull();
       log('market-full', { house: house.kind, items: items.size });
       return true;
     } catch (e) {

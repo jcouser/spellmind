@@ -21,7 +21,8 @@ test('Market tab: a search box, the shopping list, the app\'s deals, the bags at
   const d = drawn(vm);
   assert.equal(d[0].kind, 'search');
   const heads = d.filter(x => x.kind === 'head').map(x => x.text);
-  assert.deepEqual(heads, ['Shopping list', 'Deals', 'Your bags'], 'no Search section without words');
+  assert.deepEqual(heads, ['Upgrades for sale', 'Shopping list', 'Deals', 'Your bags'], 'no Search section without words');
+  assert.ok(d.some(x => /a version that sends gear/.test(x.text || '')), 'an older Prices.lua: no gear to weigh');
   const silk = d.find(x => plain(x.text) === 'Silk Cloth');
   assert.match(plain(silk.right), /^1s 50c each, 20$/, 'the deal: 1s 50c');
   assert.match(plain(silk.sub), /worth 2s 8c · 28% under/);
@@ -66,4 +67,40 @@ test('Market tab: without the app\'s house prices, the search says what it needs
   const d = drawn(vm);
   assert.ok(d.some(x => /Search needs the auction house's prices from the Spellmind app/.test(x.text || '')));
   assert.ok(d.some(x => /looks for deals every hour/.test(x.text || '')));
+});
+
+test('Market tab: upgrades for sale, weighed against your gear (empty hands, a sword above your gold, a mace you can\'t use, plate a rogue can\'t wear, boots for level 17)', () => {
+  const vm = newVM().login().advance(9);
+  vm.run(`
+    STUB.items[8020] = { "Swift Boots", 2, 20, 17, "Armor", "Leather", 1, "INVTYPE_FEET", 132535, 400, 4, 2 }
+    STUB.itemStats[8020] = { ITEM_MOD_AGILITY_SHORT = 6, RESISTANCE0_NAME = 60 }
+    STUB.tooltips[STUB.ItemLink(8020)] = { "Swift Boots", { "Requires Level 17", red = "left" } }
+    STUB.items[8021] = { "Iron Greaves", 2, 20, 14, "Armor", "Plate", 1, "INVTYPE_FEET", 132535, 400, 4, 4 }
+    SpellmindPricesData = { house = "your house (#123)", at = 2,
+      items = { [7001] = 5000, [7003] = 3000, [2140] = 20000, [7002] = 100, [8020] = 6000, [8021] = 100 },
+      names = { [7001] = "Ironband's Gloves", [7003] = "Idol Cloak", [2140] = "Fine Longsword", [7002] = "Trogg Mace", [8020] = "Swift Boots", [8021] = "Iron Greaves" },
+      quality = {},
+      gear = { [7001] = { 4, 2, 13, 18 }, [7003] = { 4, 1, 13, 18 }, [2140] = { 2, 7, 14, 19 }, [7002] = { 2, 4, 13, 18 }, [8020] = { 4, 2, 17, 20 }, [8021] = { 4, 4, 14, 20 } } }`);
+  assert.deepEqual(Object.values(vm.json('NS.Gold.UpgradeCandidates()')).sort(), [2140, 7001, 7002, 7003, 8020], 'not the plate');
+  vm.run('NS.Panel.Show("market")');
+  let d = list(vm, 'SpellmindPanel.drawn');
+  assert.ok(d.some(x => /Weighing 5 items on the auction house/.test(x.text || '')), 'weighing first');
+  vm.advance(3);
+  d = list(vm, 'SpellmindPanel.drawn');
+  const at = d.findIndex(x => x.text === 'Upgrades for sale');
+  const rows = d.slice(at + 1).filter(x => x.kind === 'item').slice(0, 6);
+  const names = rows.map(x => plain(x.text));
+  assert.ok(names.includes("Ironband's Gloves"), names.join(', '));
+  assert.match(plain(rows.find(x => /Gloves/.test(x.text)).sub), /^Hands: fills an empty slot/);
+  const boots = rows.find(x => /Swift Boots/.test(x.text));
+  assert.ok(boots, 'a level ahead counts');
+  assert.match(plain(boots.sub), /\(level 17\)$/);
+  assert.ok(!names.includes('Trogg Mace'), 'no Maces skill');
+  assert.ok(!names.includes('Fine Longsword'), 'above your gold');
+  assert.ok(d.some(x => /1 more cost more than you have/.test(x.text || '')));
+  // Kept until something changes; a new piece of gear weighs again.
+  vm.run('NS.Panel.Show("market")');
+  assert.ok(!list(vm, 'SpellmindPanel.drawn').some(x => /Weighing/.test(x.text || '')), 'kept');
+  vm.run('STUB.FireEvent("PLAYER_EQUIPMENT_CHANGED", 10, true); NS.Panel.Show("market")');
+  assert.ok(list(vm, 'SpellmindPanel.drawn').some(x => /Weighing/.test(x.text || '')), 'weighed again');
 });

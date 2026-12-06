@@ -147,7 +147,7 @@ test('market: the whole house, page by page, into Prices.lua (loot and the rest)
     if (u.searchParams.get('offset') !== null) {
       if (busy-- > 0) return json({ error: 'server busy, try again' });
       const off = Number(u.searchParams.get('offset'));
-      const NAMED = { 0: { name: 'Silk "Cloth" \\ x', quality: 'COMMON' }, 1: { name: 'Mithril Bar', quality: 'UNCOMMON' } };
+      const NAMED = { 0: { name: 'Silk "Cloth" \\ x', quality: 'COMMON' }, 1: { name: 'Mithril Bar', quality: 'UNCOMMON', item_class_id: 4, item_subclass_id: 2, required_level: 25, item_level: 30 } };
       const rows = [];
       for (let i = off; i < Math.min(total, off + PAGE); i++) rows.push({ item: { item_id: 1000 + i, ...NAMED[i] }, current: { min_unit: 50 }, stats: { market_value: i === 0 ? null : 70 } });
       return json({ as_of: '2026-12-05T20:00:00Z', total, rows });
@@ -166,6 +166,7 @@ test('market: the whole house, page by page, into Prices.lua (loot and the rest)
   assert.match(lua, /\[1202\]=70\n\}, names/, 'all pages');
   assert.ok(lua.includes('names = {\n[1000]="Silk \\"Cloth\\" \\\\ x",[1001]="Mithril Bar"\n}'), 'names, escaped');
   assert.ok(lua.includes('quality = {\n[1001]=2\n}'), 'qualities other than common');
+  assert.ok(lua.includes('gear = {\n[1001]={4,2,25,30}\n}'), 'armour and weapons: class, subclass, required level, item level');
   // It parses as Lua, and reads back.
   const { lauxlib, lualib, lua: L, to_luastring } = (await import('fengari')).default;
   const st = lauxlib.luaL_newstate();

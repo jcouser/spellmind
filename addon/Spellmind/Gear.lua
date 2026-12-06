@@ -216,23 +216,41 @@ function G.Upgrade(link)
 	local c = Cached().upgrade
 	local hit = c[link]
 	if hit ~= nil then
-		if hit then return hit[1], hit[2] end
+		if hit then return hit[1], hit[2], hit[3] end
 		return nil
 	end
-	local slot, reason = G.UpgradeNow(link)
-	c[link] = slot and { slot, reason } or false
-	return slot, reason
+	local slot, reason, gain = G.UpgradeNow(link)
+	c[link] = slot and { slot, reason, gain } or false
+	return slot, reason, gain
 end
 
-function G.UpgradeNow(link)
+-- Usable at a level a little above (Upgrades for sale: the player, 2026-12-06): nothing in red in its
+-- tooltip but "Requires Level N", N at most upto. Returns that level (or 0: usable now), or nil.
+function G.UsableBy(link, upto)
+	if G.Usable(link) then return 0 end
+	local data = C_TooltipInfo and type(C_TooltipInfo.GetHyperlink) == "function" and select(2, pcall(C_TooltipInfo.GetHyperlink, link)) or nil
+	local need
+	for _, t in ipairs(ns.Tooltip.RedTexts(type(data) == "table" and data or nil)) do
+		local n = tonumber(t:match("[Rr]equires [Ll]evel (%d+)"))
+		if not n then return nil end
+		need = math.max(need or 0, n)
+	end
+	return need and need <= (upto or 0) and need or nil
+end
+
+-- → slot, a short reason, and how much better (the weights' points), when it's an upgrade.
+-- upto: an item needing a level up to that counts (Upgrades for sale).
+function G.UpgradeNow(link, upto)
 	local info = Info(link)
 	if not info then return nil end
 	-- Wearable at all first: the cheap check before the tooltip data (the review).
 	local slot = SlotFor(info)
 	if not slot or G.COSMETIC[slot] then return nil end
-	if not G.Usable(link) then return nil end
+	if upto then
+		if not G.UsableBy(link, upto) then return nil end
+	elseif not G.Usable(link) then return nil end
 	local worn = Worn(slot)
-	if not worn then return slot, "fills an empty slot" end
+	if not worn then return slot, "fills an empty slot", G.Weight(link) end
 	if worn.info and worn.info.link and tonumber(link:match("item:(%d+)")) == tonumber(worn.link:match("item:(%d+)")) then return nil end
 	local a = G.Weight(link) + G.SpeedLean(link, slot)
 	local b = G.Weight(worn.link) + G.SpeedLean(worn.link, slot)
@@ -247,7 +265,7 @@ function G.UpgradeNow(link)
 	if a > b + 0.5 or (a >= b and dIlvl >= 3) then
 		local line = ns.Tooltip.Line(link) or ""
 		line = line:gsub("^|cff9d7dffSpellmind:|r ", ""):gsub(" vs your .*$", "")
-		return slot, line ~= "" and line or ("+" .. dIlvl .. " item level")
+		return slot, line ~= "" and line or ("+" .. dIlvl .. " item level"), a - b
 	end
 	return nil
 end

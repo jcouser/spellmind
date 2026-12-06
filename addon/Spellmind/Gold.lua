@@ -332,5 +332,127 @@ function GL.ShopAdd(id, n)
 	GL.ShopSet(id, n or 1)
 end
 
+-- Upgrades for sale (the player, 2026-12-06: "the best gear upgrades based on the current level and
+-- stat upgrades … for the price"): the house's armour and weapons (Prices.lua's gear: class,
+-- subclass, required level, item level) that you could wear by GL.UPGRADE_AHEAD levels from now,
+-- loaded from the game a batch at a time, each weighed as the tooltips do (Gear.UpgradeNow: your
+-- guide's stats, both hands for a dual-wielder). Kept until your gear, level or the prices change.
+GL.UPGRADE_AHEAD = 2 -- levels: an item needing up to this many more still counts
+GL.UPGRADE_ILVL_BELOW = 15 -- item levels under yours (your level, about) not looked at
+GL.UPGRADE_BATCH = 25 -- items weighed a tick
+GL.UPGRADE_TRIES = 8 -- ticks an item may take to load before it's left out
+-- The armour a class can ever wear (subclass ids: 0 misc, 1 cloth, 2 leather, 3 mail, 4 plate, 6 shields);
+-- the game says the rest (a level for mail or plate, a weapon skill) as red in the tooltip.
+GL.ARMOR = {
+	WARRIOR = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [6] = true },
+	PALADIN = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [6] = true },
+	HUNTER = { [0] = true, [1] = true, [2] = true, [3] = true },
+	SHAMAN = { [0] = true, [1] = true, [2] = true, [3] = true, [6] = true },
+	ROGUE = { [0] = true, [1] = true, [2] = true },
+	DRUID = { [0] = true, [1] = true, [2] = true },
+	PRIEST = { [0] = true, [1] = true }, MAGE = { [0] = true, [1] = true }, WARLOCK = { [0] = true, [1] = true },
+}
+GL.upgrades = nil -- { state = "loading" | "done", left, list = { { id, link, slot, reason, gain, price, need } }, key }
+
+local function UpgradeKey()
+	local D = Data()
+	return table.concat({ tostring(D and D.at), tostring(ns.Try(UnitLevel, "player")),
+		tostring(ns.Gear and ns.Gear.Weights and select(2, ns.Gear.Weights())) }, ":")
+end
+
+-- The candidates: { id, … } from Prices.lua's gear.
+function GL.UpgradeCandidates()
+	local D = Data()
+	if not D or type(D.gear) ~= "table" or type(D.items) ~= "table" then return nil end
+	local level = tonumber((ns.Try(UnitLevel, "player"))) or 1
+	local _, class = ns.Try(UnitClass, "player")
+	local armor = GL.ARMOR[class or ""] or GL.ARMOR.WARRIOR
+	local out = {}
+	for id, g in pairs(D.gear) do
+		if type(g) == "table" and D.items[id] then
+			local c, sub, req, ilvl = tonumber(g[1]), tonumber(g[2]), tonumber(g[3]) or 0, tonumber(g[4]) or 0
+			if req <= level + GL.UPGRADE_AHEAD and ilvl >= level - GL.UPGRADE_ILVL_BELOW and (c == 2 or (c == 4 and armor[sub or -1])) then
+				out[#out + 1] = id
+			end
+		end
+	end
+	return out
+end
+
+-- Starts (or restarts) the weighing; GL.upgrades fills as it goes, and onDone runs at the end.
+function GL.ScanUpgrades(onDone)
+	local ids = GL.UpgradeCandidates()
+	if not ids then GL.upgrades = nil; return end
+	local key = UpgradeKey()
+	local run = { state = "loading", left = #ids, list = {}, key = key, total = #ids }
+	GL.upgrades = run
+	local level = tonumber((ns.Try(UnitLevel, "player"))) or 1
+	local queue, tries = {}, {}
+	for i, id in ipairs(ids) do queue[i] = id end
+	local function Tick()
+		if GL.upgrades ~= run then return end -- a newer run took over
+		local n, again = 0, {}
+		while #queue > 0 and n < GL.UPGRADE_BATCH do
+			local id = table.remove(queue)
+			n = n + 1
+			local r = C_Item and { pcall(C_Item.GetItemInfo, id) } or {}
+			local link = r[1] and r[3]
+			if type(link) ~= "string" then
+				-- Not loaded yet: asked for, and tried again later (a few times).
+				if C_Item and type(C_Item.RequestLoadItemDataByID) == "function" then pcall(C_Item.RequestLoadItemDataByID, id) end
+				tries[id] = (tries[id] or 0) + 1
+				if tries[id] < GL.UPGRADE_TRIES then again[#again + 1] = id else run.left = run.left - 1 end
+			else
+				run.left = run.left - 1
+				local ok, slot, reason, gain = pcall(ns.Gear.UpgradeNow, link, level + GL.UPGRADE_AHEAD)
+				if ok and slot and gain and gain > 0.5 then
+					local need = ns.Gear.UsableBy(link, level + GL.UPGRADE_AHEAD)
+					run.list[#run.list + 1] = { id = id, link = link, slot = slot, reason = reason, gain = gain, price = GL.Price(id) and (GL.Price(id).market or GL.Price(id).min) or 0, need = need and need > 0 and need or nil }
+				end
+			end
+		end
+		for _, id in ipairs(again) do table.insert(queue, 1, id) end
+		if #queue > 0 then
+			C_Timer.After(0.2, Tick)
+		else
+			run.state = "done"
+			if onDone then pcall(onDone) end
+		end
+	end
+	C_Timer.After(0, Tick)
+end
+
+-- What to show: { biggest = { … }, value = { … }, dearer = n } from the weighed list, one per slot
+-- each: the biggest upgrades you can afford, then the most upgrade for the gold.
+GL.UPGRADES_SHOWN = 6
+function GL.UpgradesToShow()
+	local run = GL.upgrades
+	if not run then return nil end
+	local money = tonumber((ns.Try(GetMoney))) or 0
+	local can, dearer = {}, 0
+	for _, e in ipairs(run.list) do
+		if e.price > 0 and e.price <= money then can[#can + 1] = e elseif e.price > money then dearer = dearer + 1 end
+	end
+	local function Pick(list, score, skip)
+		table.sort(list, function(a, b) return score(a) > score(b) end)
+		local out, slots = {}, {}
+		for _, e in ipairs(list) do
+			if #out >= GL.UPGRADES_SHOWN then break end
+			if not slots[e.slot] and not (skip and skip[e.id]) then slots[e.slot] = true; out[#out + 1] = e end
+		end
+		return out
+	end
+	local biggest = Pick(can, function(e) return e.gain end)
+	local shown = {}
+	for _, e in ipairs(biggest) do shown[e.id] = true end
+	local value = Pick(can, function(e) return e.gain / math.max(1, e.price / 10000) end, shown)
+	return { biggest = biggest, value = value, dearer = dearer, state = run.state, left = run.left, total = run.total }
+end
+-- Weighed again when the gear, the level, the guide or the prices change.
+function GL.UpgradesStale()
+	return GL.upgrades == nil or GL.upgrades.key ~= UpgradeKey()
+end
+ns.On("PLAYER_EQUIPMENT_CHANGED", function() GL.upgrades = nil end)
+
 ns.On("PLAYER_LOGIN", function() C_Timer.After(1, GL.Start) end)
 ns.On("PLAYER_MONEY", function() GL.OnMoney() end)

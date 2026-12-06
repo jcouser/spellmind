@@ -1942,6 +1942,42 @@ function Tabs.market()
 		end
 	end
 
+	-- Upgrades for sale: weighed in the background (Gold.ScanUpgrades), the tab drawn again when done.
+	out[#out + 1] = { kind = "head", text = "Upgrades for sale" }
+	if not (type(D) == "table" and type(D.gear) == "table") then
+		out[#out + 1] = { kind = "text", text = "|cff888888Needs the auction house's prices from the Spellmind app (a version that sends gear): they're read at login or /reload.|r" }
+	else
+		if GL.UpgradesStale() then
+			GL.ScanUpgrades(function() if P.tab == "market" and panel and panel:IsShown() then P.Show("market", true) end end)
+		end
+		local u = GL.UpgradesToShow()
+		if u and u.state == "loading" then
+			out[#out + 1] = { kind = "text", text = "|cff888888Weighing " .. u.total .. " items on the auction house against your gear… (" .. (u.total - u.left) .. " done)|r" }
+		elseif u then
+			local function Rows(list)
+				for _, e in ipairs(list) do
+					local slotName = P.SLOT_NAMES[e.slot] or ""
+					out[#out + 1] = MarketRow(e.id, nil, nil, Money(e.price),
+						"|cff888888" .. slotName .. ":|r " .. tostring(e.reason or ""):gsub("|cff9d7dffSpellmind:|r ", "")
+							.. (e.need and (" |cffff8040(level " .. e.need .. ")|r") or ""), { AddAction(e.id) })
+					out[#out].link = e.link
+				end
+			end
+			if #u.biggest == 0 then
+				out[#out + 1] = { kind = "text", text = "|cff888888Nothing on the auction house you can afford is an upgrade for you right now.|r" }
+			else
+				out[#out + 1] = { kind = "label", text = "Biggest upgrades you can afford" }
+				Rows(u.biggest)
+				if #u.value > 0 then
+					out[#out + 1] = { kind = "label", text = "Most upgrade for the gold" }
+					Rows(u.value)
+				end
+			end
+			out[#out + 1] = { kind = "text", text = "|cff888888One per slot, weighed as your tooltips are (your guide's stats), at market value"
+				.. (u.dearer > 0 and ("; " .. u.dearer .. " more cost more than you have") or "") .. ".|r" }
+		end
+	end
+
 	-- The shopping list.
 	local list = GL.ShopList()
 	out[#out + 1] = { kind = "head", text = "Shopping list" }

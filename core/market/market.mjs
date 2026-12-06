@@ -265,14 +265,14 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
   if (fullFile) {
     try {
       const c = JSON.parse(fs.readFileSync(fullFile, 'utf8'));
-      if (c && Number.isInteger(c.key) && Array.isArray(c.items) && Number.isFinite(c.fetchedAt)) cached = c;
+      if (c && c.v === 2 && Number.isInteger(c.key) && Array.isArray(c.items) && Number.isFinite(c.fetchedAt)) cached = c;
     } catch { /* none yet */ }
   }
   function saveFull() {
     if (!fullFile || !full) return;
     try {
       fs.writeFileSync(fullFile, JSON.stringify({ key: full.key, label: full.label, at: full.at, fetchedAt: fullAt,
-        items: [...full.items], meta: [...full.meta].map(([id, m]) => [id, m.name, m.q]) }));
+        v: 2, items: [...full.items], meta: [...full.meta].map(([id, m]) => [id, m.name, m.q, m.c ?? null, m.s ?? null, m.r ?? null, m.l ?? null]) }));
     } catch (e) { log('market-save-failed', { code: e?.code || 'error', full: true }); }
   }
   async function updateFull() {
@@ -280,7 +280,7 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
     if (full && full.key === house.key && now() - fullAt < FULL_MS) return false;
     if (!full && cached && cached.key === house.key && now() - cached.fetchedAt < FULL_MS) {
       full = { key: cached.key, label: house.label, at: cached.at ?? null, items: new Map(cached.items),
-        meta: new Map((cached.meta || []).map(([id, name, q]) => [id, { name, q }])) };
+        meta: new Map((cached.meta || []).map(([id, name, q, c, s, r, l]) => [id, { name, q, ...(c ? { c, s, r, l } : {}) }])) };
       fullAt = cached.fetchedAt;
       cached = null;
       log('market-full', { house: house.kind, items: full.items.size, kept: true });
@@ -304,7 +304,13 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
             items.set(id, Math.round(v));
             // Its name and quality, for the addon's search (Market tab).
             const QL = { POOR: 0, COMMON: 1, UNCOMMON: 2, RARE: 3, EPIC: 4, LEGENDARY: 5 };
-            if (typeof row.item.name === 'string' && row.item.name) meta.set(id, { name: row.item.name.slice(0, 80), q: QL[row.item.quality] ?? 1 });
+            if (typeof row.item.name === 'string' && row.item.name) {
+              // Armour and weapons (classes 4 and 2): their kind, required level and item level, so the
+              // addon can tell which could be upgrades (Market tab: Upgrades for sale) before loading them.
+              const c = row.item.item_class_id, gear = c === 2 || c === 4;
+              meta.set(id, { name: row.item.name.slice(0, 80), q: QL[row.item.quality] ?? 1,
+                ...(gear ? { c, s: num(row.item.item_subclass_id) ?? 0, r: num(row.item.required_level) ?? 0, l: num(row.item.item_level) ?? 0 } : {}) });
+            }
           }
         }
       }
@@ -364,7 +370,13 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
     }
     const odd = ids.filter(id => (full.meta?.get(id)?.q ?? 1) !== 1);
     for (let i = 0; i < odd.length; i += 20) ql.push(odd.slice(i, i + 20).map(id => `[${id}]=${full.meta.get(id).q}`).join(','));
-    return `${head}SpellmindPricesData = { house = "${label}", at = ${full.at ?? 'nil'}, items = {\n${lines.join(',\n')}\n}, names = {\n${nm.join(',\n')}\n}, quality = {\n${ql.join(',\n')}\n} }\n`;
+    // Armour and weapons: { class, subclass, required level, item level }, for Upgrades for sale.
+    const gr = [];
+    const gearIds = ids.filter(id => full.meta?.get(id)?.c);
+    for (let i = 0; i < gearIds.length; i += 10) {
+      gr.push(gearIds.slice(i, i + 10).map((id) => { const m = full.meta.get(id); return `[${id}]={${m.c},${m.s},${m.r},${m.l}}`; }).join(','));
+    }
+    return `${head}SpellmindPricesData = { house = "${label}", at = ${full.at ?? 'nil'}, items = {\n${lines.join(',\n')}\n}, names = {\n${nm.join(',\n')}\n}, quality = {\n${ql.join(',\n')}\n}, gear = {\n${gr.join(',\n')}\n} }\n`;
   }
   return { update, table, enrich, status, forget, updateFull, pricesLua, updateDeals };
 }

@@ -141,7 +141,8 @@ export function startSpellmind({ dataDir: DATA, cfg = {}, over = {}, onEvent = (
   } });
   const { turn: aiTurn } = createTurn({ m, model, label, provider, pack, log, effort, search, webSearch });
   // The AI sees each bag item's auction house prices beside it.
-  const turn = (args) => aiTurn({ ...args, game: market.enrich(args.game) });
+  // And, for a question about prices or naming items, those items' prices and the deals (market.forTurn).
+  const turn = async (args) => aiTurn({ ...args, game: await market.forTurn(args.game, args.text).catch(() => market.enrich(args.game)) });
   if (webSearch) log('web-search-engine', { engine: webSearch.engine });
 
   const addonsDir = path.join(flavorDir, 'Interface', 'AddOns');

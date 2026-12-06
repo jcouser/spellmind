@@ -257,3 +257,38 @@ test('market: the whole house\'s download tells its progress, in the slot\'s tab
   assert.match(mk.pricesLua(), new RegExp(`stamp = ${Math.floor(t / 1000)}, items`));
   assert.equal(rings, 4, 'the start, each page, the end');
 });
+
+test('market: a question\'s items priced for the AI (matched in the app; only their ids asked of Forever AH), with the deals when it\'s about prices', async () => {
+  let t = 1_000_000;
+  const asked = [];
+  const NAMES = { 4306: 'Silk Cloth', 4305: 'Bolt of Silk Cloth', 3858: 'Mithril Ore', 3860: 'Mithril Bar', 7908: 'Mithril Coif', 7005: 'Skinning Knife' };
+  const fetch = async (url) => {
+    asked.push(String(url));
+    const u = new URL(url);
+    const json = (o) => ({ ok: true, status: 200, json: async () => o });
+    if (u.pathname === '/v1/houses') return json(HOUSES);
+    if (u.searchParams.get('offset') !== null) {
+      return json({ total: 6, rows: Object.entries(NAMES).map(([id, name]) => ({ item: { item_id: Number(id), name, quality: 'COMMON' }, current: { min_unit: 100 }, stats: { market_value: Number(id) } })) });
+    }
+    if (u.pathname.endsWith('/deals')) return json({ rows: u.searchParams.get('mode') === 'market' ? [{ item: { item_id: 4306, name: 'Silk Cloth' }, quantity: 20, unit_buyout: 150, market_value: 208, sold_per_day: 9, discount_pct: 28 }] : [] });
+    const ids = u.searchParams.get('ids');
+    if (ids) return json({ rows: ids.split(',').map(Number).map(id => ({ item: { item_id: id }, current: { min_unit: 90 }, stats: { market_value: id + 1, trend_pct: -3.4 } })) });
+    return json({ rows: [] });
+  };
+  const mk = createMarket({ fetch, now: () => t, sleep: async (ms) => { t += ms; } });
+  await mk.update(game(BAGS));
+  await mk.updateFull();
+  await mk.updateDeals();
+  const ask = async (q) => (await mk.forTurn(game(BAGS), q)).state.market;
+  const names = m => (m?.items || []).map(i => i.name);
+  assert.deepEqual(names(await ask("what's mithril worth?")).sort(), ['Mithril Bar', 'Mithril Coif', 'Mithril Ore']);
+  assert.deepEqual(names(await ask('cheapest way to get 20 silk bolts?')), ['Bolt of Silk Cloth', 'Silk Cloth'], 'the bolts, and the cloth to compare');
+  const silk = await ask('Is Silk Cloth worth selling?');
+  assert.deepEqual(names(silk), ['Silk Cloth'], 'the whole name: that one');
+  assert.deepEqual(silk.items[0], { name: 'Silk Cloth', market: '43s 7c', lowestNow: '90c', trendPct: -3 }, 'its prices now, in gold, silver and copper');
+  assert.deepEqual(silk.deals, [{ name: 'Silk Cloth', price: '1s 50c', worth: '2s 8c', count: 20 }]);
+  assert.match(silk.house, /Forever AH/);
+  assert.ok(!asked.some(u => /silk|worth|selling/i.test(u)), 'the question never leaves the app');
+  assert.equal((await mk.forTurn(game(BAGS), 'how do I level skinning?')).state.market, undefined, 'not about prices, no whole name: nothing');
+  assert.deepEqual(names(await ask('where do I train with a Skinning Knife?')), ['Skinning Knife'], 'a whole name: that one');
+});

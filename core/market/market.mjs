@@ -39,6 +39,8 @@ export const BUSY_WAIT_MS = 6000;
 export const RETRY_MS = 5 * 60 * 1000; // a background job (deals, the whole house) that failed: again after this
 export const DEALS_MS = 60 * 60 * 1000; // the deals the addon's Market tab shows, this often
 export const DEALS_SENT = { market: 10, vendor: 5 }; // at most, in the slot
+export const LOOKUP_ITEMS = 8; // items a question names, priced for the AI
+export const LOOKUP_WAIT_MS = 2500; // their prices now, asked of Forever AH, waited for this long at most
 export const DETECT_MIN = 3; // items priced both in the scan and at a house, to compare them
 export const DETECT_CLOSE = 0.25; // the best house's typical difference at most this (log ratio, about 28%)
 export const DETECT_CLEAR = 0.7; // and this much below the next best's
@@ -110,7 +112,7 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
         if (!Number.isInteger(id) || m === null) continue;
         // Not its sold_per_day: it counts what leaves the house, expired too (seen live: 52,509 Linen
         // Cloth a day at a house with 19,421 listed).
-        out[id] = { m, v: num(row?.stats?.market_value) };
+        out[id] = { m, v: num(row?.stats?.market_value), t: num(row?.stats?.trend_pct) };
       }
     }
     return out;
@@ -395,5 +397,78 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
     }
     return `${head}SpellmindPricesData = { house = "${label}", at = ${full.at ?? 'nil'}, stamp = ${Math.floor(fullAt / 1000)}, items = {\n${lines.join(',\n')}\n}, names = {\n${nm.join(',\n')}\n}, quality = {\n${ql.join(',\n')}\n}, gear = {\n${gr.join(',\n')}\n} }\n`;
   }
-  return { update, table, enrich, status, forget, updateFull, pricesLua, updateDeals };
+  // ---- For the AI: the items a question names, priced (the player, 2026-12-06: "price lookup via
+  // AI"). Matched here against the whole house's names (the question never leaves the app; Forever
+  // AH is asked only for those items' ids, and only within LOOKUP_WAIT_MS), with the deals when the
+  // question is about the market. → the game data with a "market" part, or as it was.
+  const MONEYISH = /\b(auction|ah|prices?|priced|worth|costs?|sell|selling|sold|buy|buying|deals?|flip|flipping|gold|cheap|cheapest|market|value|undercut|vendor)\b/i;
+  const STOP = new Set(['the', 'of', 'and', 'for', 'with', 'what', 'whats', 'worth', 'price', 'prices', 'how', 'much', 'many', 'is', 'are', 'a', 'an', 'to', 'in', 'on', 'my', 'me', 'i', 'it', 'its', 'can', 'should', 'do', 'does', 'buy', 'sell', 'cost', 'costs', 'cheapest', 'cheap', 'way', 'get', 'gold', 'ah', 'auction', 'house', 'market', 'value', 'some', 'any', 'or', 'at', 'now', 'right', 'there', 'than', 'more', 'less', 'make', 'from', 'this', 'that', 'these', 'those', 'one', 'two', 'all', 'deal', 'deals', 'item', 'items']);
+  const wordsOf = t => String(t || '').toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').split(/\s+/).map(w => w.replace(/'s$/, '').replace(/'/g, '')).filter(Boolean);
+  const stem = w => (w.length > 4 && w.endsWith('es') && !w.endsWith('ses') ? w.slice(0, -2) : w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
+  // whole: only items whose whole name is in the question (one not about prices).
+  function namedItems(text, whole = false) {
+    if (!full?.meta?.size) return [];
+    const asked = new Set(wordsOf(text).filter(w => w.length >= 3 && !STOP.has(w)).map(stem));
+    if (!asked.size) return [];
+    const lower = String(text).toLowerCase();
+    let best = 0;
+    const scored = [];
+    for (const [id, m] of full.meta) {
+      const nw = wordsOf(m.name).filter(w => !STOP.has(w)).map(stem);
+      if (!nw.length) continue;
+      const hit = nw.filter(w => asked.has(w)).length;
+      if (!hit) continue;
+      // The whole name in the question counts most; then the share of its words asked for.
+      const all = lower.includes(m.name.toLowerCase());
+      if (whole && !all) continue;
+      const score = (all ? 10 : 0) + hit + (hit === nw.length ? 2 : 0);
+      if (score > best) best = score;
+      scored.push({ id, m, score, nw, len: nw.length });
+    }
+    // The best matches, and those a word short of them ("silk bolts": Bolt of Silk Cloth, and Silk
+    // Cloth to compare) unless a whole name was asked for.
+    const floor = best >= 10 ? best : best >= 2 ? best - 1 : best;
+    // Ranked: the best match; then those sharing most of its words (seen live: "silk bolts" brought
+    // Bolt of Runecloth before Silk Cloth); trade goods before gear ("mithril": the ore and the bar
+    // before a blunderbuss); shorter names; dearer.
+    const top = new Set(scored.filter(x => x.score === best).flatMap(x => x.nw));
+    const rel = x => x.nw.filter(w => top.has(w)).length / x.len;
+    return scored.filter(x => x.score >= floor && best >= 1)
+      .sort((a, b) => b.score - a.score || rel(b) - rel(a) || (a.m.c ? 1 : 0) - (b.m.c ? 1 : 0) || a.len - b.len || (full.items.get(b.id) || 0) - (full.items.get(a.id) || 0))
+      .slice(0, LOOKUP_ITEMS);
+  }
+  const gsc = (c) => {
+    if (!Number.isFinite(c)) return null;
+    const g = Math.floor(c / 10000), s = Math.floor((c % 10000) / 100), k = Math.round(c % 100);
+    return [g ? `${g}g` : '', s ? `${s}s` : '', k || (!g && !s) ? `${k}c` : ''].filter(Boolean).join(' ');
+  };
+  async function forTurn(game, text) {
+    const g = enrich(game);
+    if (setting() === 'off' || !house || typeof text !== 'string') return g;
+    const moneyish = MONEYISH.test(text);
+    const named = namedItems(text, !moneyish);
+    if (!named.length && !moneyish) return g;
+    // The items' prices now (the cheapest listing, the trend), in one request if it's quick.
+    let now = {};
+    if (named.length) {
+      try {
+        now = await Promise.race([market(house.key, named.map(x => x.id)), new Promise(r => setTimeout(() => r({}), LOOKUP_WAIT_MS))]);
+      } catch { now = {}; }
+    }
+    const items = named.map(({ id, m }) => {
+      const p = now[id];
+      return { name: m.name, market: gsc(p?.v ?? full.items.get(id)), ...(p?.m ? { lowestNow: gsc(p.m) } : {}), ...(Number.isFinite(p?.t) ? { trendPct: Math.round(p.t) } : {}),
+        ...(m.r ? { reqLevel: m.r } : {}) };
+    });
+    const dealList = moneyish && deals && dealsKey === house.key ? deals.slice(0, 8).map(d => ({ name: d[6], price: gsc(d[1]), ...(d[4] === 'v' ? { vendorPays: gsc(d[2]) } : { worth: gsc(d[2]) }), count: d[3] })) : [];
+    if (!items.length && !dealList.length) return g;
+    const state = isObj(g?.state) ? g.state : {};
+    return { ...g, state: { ...state, market: {
+      house: `${house.label}, from Forever AH`,
+      note: "Auction house prices: 'market' is a typical price lately (Forever AH's 14-day value), 'lowestNow' the cheapest listing this hour. Items matched by name to the question; a name may match more than the player meant.",
+      ...(items.length ? { items } : {}), ...(dealList.length ? { deals: dealList } : {}),
+    } } };
+  }
+
+  return { update, table, enrich, forTurn, status, forget, updateFull, pricesLua, updateDeals };
 }

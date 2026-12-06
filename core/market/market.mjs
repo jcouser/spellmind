@@ -34,8 +34,9 @@ export const HOUSES_MS = 24 * 60 * 60 * 1000; // the house list, kept a day
 export const FULL_MS = 6 * 60 * 60 * 1000; // the whole house's prices (Prices.lua), this often
 export const PAGE = 200; // Forever AH's most rows a request
 export const PAGES_MAX = 60; // 12,000 items at most
-export const BUSY_TRIES = 3; // "server busy": tried again, a few seconds apart
-export const BUSY_WAIT_MS = 4000;
+export const BUSY_TRIES = 5; // "server busy" (or a 503, seen 2026-12-06): tried again, a while apart
+export const BUSY_WAIT_MS = 6000;
+export const RETRY_MS = 5 * 60 * 1000; // a background job (deals, the whole house) that failed: again after this
 export const DEALS_MS = 60 * 60 * 1000; // the deals the addon's Market tab shows, this often
 export const DEALS_SENT = { market: 10, vendor: 5 }; // at most, in the slot
 export const DETECT_MIN = 3; // items priced both in the scan and at a house, to compare them
@@ -324,7 +325,7 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
     } catch (e) {
       lastError = String(e?.message || e).slice(0, 120);
       log('market-error', { error: lastError, full: true });
-      fullAt = now() - FULL_MS + 15 * 60 * 1000; // tried again in a quarter of an hour
+      fullAt = now() - FULL_MS + RETRY_MS; // tried again in a few minutes
       return false;
     } finally { fullBusy = false; }
   }
@@ -333,7 +334,7 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
   let deals = null, dealsAt = 0, dealsKey = null;
   async function updateDeals() {
     if (setting() === 'off' || !house) return false;
-    if (deals && dealsKey === house.key && now() - dealsAt < DEALS_MS) return false;
+    if (dealsKey === house.key && now() - dealsAt < DEALS_MS) return false; // a failure waits too (RETRY_MS)
     dealsAt = now();
     try {
       const out = [];
@@ -348,6 +349,8 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
     } catch (e) {
       lastError = String(e?.message || e).slice(0, 120);
       log('market-error', { error: lastError, deals: true });
+      if (dealsKey !== house.key) deals = null; // not another house's
+      dealsAt = now() - DEALS_MS + RETRY_MS; dealsKey = house.key; // again in a few minutes, not an hour
       return false;
     }
   }

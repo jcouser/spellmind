@@ -104,3 +104,11 @@ test('Market tab: upgrades for sale, weighed against your gear (empty hands, a s
   vm.run('STUB.FireEvent("PLAYER_EQUIPMENT_CHANGED", 10, true); NS.Panel.Show("market")');
   assert.ok(list(vm, 'SpellmindPanel.drawn').some(x => /Weighing/.test(x.text || '')), 'weighed again');
 });
+
+test('Market tab: a slot without deals (the app just started, Forever AH busy) keeps the last ones', () => {
+  const vm = session();
+  vm.run('NS.Gold.TakePrices({ house = "your house (#123)", at = 2, items = { { 2318, 200, 260 } } })');
+  assert.equal(vm.json('#NS.Gold.Deals()'), 2, 'kept');
+  vm.run('NS.Gold.TakePrices({ house = "your house (#123)", at = 3, items = {}, deals = {} })');
+  assert.equal(vm.json('#NS.Gold.Deals()'), 0, 'an empty list is the app\'s answer: none now');
+});

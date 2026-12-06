@@ -152,6 +152,8 @@ function GL.TakePrices(p)
 				q = tonumber(r[6]) or 1, name = type(r[7]) == "string" and r[7]:sub(1, 80) or nil }
 		end
 	end
+	-- No deals in this slot (the app just started, or Forever AH was busy): the last ones stay.
+	if type(p.deals) ~= "table" and type(ns.db.prices) == "table" and type(ns.db.prices.deals) == "table" then deals = ns.db.prices.deals end
 	ns.db.prices = { house = type(p.house) == "string" and p.house:sub(1, 40) or nil, at = tonumber(p.at), items = items, deals = deals }
 end
 -- An item's price: { min, market, house, at } or nil. The bags' (live, in the slot), else the whole

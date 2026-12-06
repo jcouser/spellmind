@@ -213,3 +213,22 @@ test('market: the top deals for the addon\'s Market tab, in the slot\'s table, h
   t += DEALS_MS + 1;
   assert.equal(await mk.updateDeals(), true);
 });
+
+test('market: deals that failed (Forever AH busy) are asked again in a few minutes, not an hour', async () => {
+  const { RETRY_MS } = await import('../../core/market/market.mjs');
+  let t = 1_000_000, down = true;
+  const fetch = async (url) => {
+    const u = new URL(url);
+    const json = (o, status = 200) => ({ ok: status < 400, status, json: async () => o });
+    if (u.pathname === '/v1/houses') return json(HOUSES);
+    if (u.pathname.endsWith('/deals')) return down ? json({}, 503) : json({ rows: [] });
+    return json({ rows: [] });
+  };
+  const mk = createMarket({ fetch, now: () => t, sleep: async (ms) => { t += ms; } });
+  await mk.update(game(BAGS));
+  assert.equal(await mk.updateDeals(), false, '503 every try');
+  down = false;
+  assert.equal(await mk.updateDeals(), false, 'not at once');
+  t += RETRY_MS + 1;
+  assert.equal(await mk.updateDeals(), true, 'a few minutes on');
+});

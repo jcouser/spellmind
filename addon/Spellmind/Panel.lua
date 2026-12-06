@@ -1984,7 +1984,9 @@ function Tabs.market()
 	-- Upgrades for sale: weighed in the background (Gold.ScanUpgrades), the tab drawn again when done.
 	out[#out + 1] = { kind = "head", text = "Upgrades for sale" }
 	if not (type(D) == "table" and type(D.gear) == "table") then
-		out[#out + 1] = { kind = "text", text = "|cff888888Needs the auction house's prices from the Spellmind app (a version that sends gear): they're read at login or /reload.|r" }
+		out[#out + 1] = { kind = "text", text = fs == "loading" and "|cff888888Comes with the prices downloading above, after a /reload.|r"
+			or fs == "ready" and "|cff888888Comes with the new prices: Reload now, above.|r"
+			or "|cff888888Needs the auction house's prices from the Spellmind app (a version that sends gear): they're read at login or /reload.|r" }
 	else
 		if GL.UpgradesStale() then
 			GL.ScanUpgrades(function() if P.tab == "market" and panel and panel:IsShown() then P.Show("market", true) end end)

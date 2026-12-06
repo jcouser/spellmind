@@ -191,6 +191,7 @@ local function Draw(f, specs, keepScroll)
 		r.right:ClearAllPoints()
 		if r.mark then r.mark:Hide() end
 		if r.input and s.kind ~= "search" then r.input:Hide() end
+		if r.bar and s.kind ~= "progress" then r.bar:Hide() end
 		r.link = s.kind == "item" and type(s.link) == "string" and s.link or nil
 		r.invSlot = s.kind == "item" and tonumber(s.invSlot) or nil
 		r:EnableMouse(r.link ~= nil or r.invSlot ~= nil)
@@ -204,7 +205,34 @@ local function Draw(f, specs, keepScroll)
 				r:SetBackdropBorderColor(0, 0, 0, 0)
 			end
 		end
-		if s.kind == "search" then
+		if s.kind == "progress" then
+			-- A bar (the Market tab: the app's download), filled to value (0 to 1), the words over it.
+			if not r.bar then
+				r.bar = CreateFrame("Frame", nil, r, "BackdropTemplate")
+				if r.bar.SetBackdrop then
+					r.bar:SetBackdrop(BACKDROP)
+					r.bar:SetBackdropColor(0.04, 0.03, 0.1, 0.95)
+					r.bar:SetBackdropBorderColor(0.85, 0.68, 0.25, 1)
+				end
+				r.bar.fill = r.bar:CreateTexture(nil, "ARTWORK")
+				r.bar.fill:SetPoint("TOPLEFT", r.bar, "TOPLEFT", 3, -3)
+				r.bar.fill:SetPoint("BOTTOMLEFT", r.bar, "BOTTOMLEFT", 3, 3)
+				r.bar.text = r.bar:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+				r.bar.text:SetPoint("CENTER", r.bar, "CENTER", 0, 0)
+			end
+			r:SetHeight(26)
+			r.bar:ClearAllPoints()
+			r.bar:SetPoint("TOPLEFT", r, "TOPLEFT", 2, -2)
+			r.bar:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -2, 2)
+			local v = math.max(0, math.min(1, tonumber(s.value) or 0))
+			r.bar.fill:SetColorTexture(s.done and 0.1 or 0.85, s.done and 0.6 or 0.6, s.done and 0.1 or 0.12, 0.85)
+			r.bar.fill:SetWidth(math.max(1, (w - 10) * v))
+			r.bar.fill:SetShown(v > 0)
+			r.bar.text:SetText(s.text or "")
+			r.bar:Show()
+			r.left:SetText("")
+			y = y - 30
+		elseif s.kind == "search" then
 			-- A search box (the Market tab): typing redraws the tab a moment after the last key; the box
 			-- is the same frame each draw, so it keeps its text and focus.
 			if not r.input then
@@ -1927,11 +1955,14 @@ function Tabs.market()
 	local house = (ns.db and type(ns.db.prices) == "table" and ns.db.prices.house) or (type(D) == "table" and D.house) or nil
 	-- The whole house's prices: being downloaded (how far), or new ones a /reload would read.
 	local fs, done, pages = GL.FullState()
+	-- (the player, 2026-12-06: "more prevalent, maybe with a progress bar")
 	if fs == "loading" then
-		out[#out + 1] = { kind = "text", text = "|cffffd100The Spellmind app is downloading the auction house's prices"
-			.. (pages > 0 and (": page " .. done .. " of " .. pages) or "") .. ".|r |cff888888Search and Upgrades for sale use them after a /reload; this says when.|r" }
+		out[#out + 1] = { kind = "progress", value = pages > 0 and done / pages or 0,
+			text = "Downloading auction house prices" .. (pages > 0 and (": " .. done .. " of " .. pages .. " pages") or ": starting…") }
+		out[#out + 1] = { kind = "text", text = "|cff888888Search and Upgrades for sale use them after a /reload: this says when.|r" }
 	elseif fs == "ready" then
-		out[#out + 1] = { kind = "text", text = "|cff19ff19New auction house prices are ready: type /reload to read them.|r" }
+		out[#out + 1] = { kind = "item", left = "|cff19ff19New auction house prices are ready|r", sub = "|cff888888A /reload reads them (search, Upgrades for sale, loot prices).|r",
+			actions = { { "Reload now", function() if type(ReloadUI) == "function" then ReloadUI() end end, tip = "Reloads your interface (/reload) to read the new prices." } } }
 	end
 
 	-- The search.

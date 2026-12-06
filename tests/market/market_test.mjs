@@ -312,3 +312,28 @@ test('market: a request that never answers ends in a timeout, so it can\'t hold 
   assert.equal(aborted, true, 'the request itself aborted');
   assert.equal(await within(1000, async () => 7), 7);
 });
+
+test('market: an older saved price list (no cheapest listings) is used while a fresh one is downloaded a few minutes on', async () => {
+  const { RETRY_MS } = await import('../../core/market/market.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-v2-'));
+  const file = path.join(dir, 'market.json');
+  let t = 5_000_000;
+  fs.writeFileSync(path.join(dir, 'market-full.json'), JSON.stringify({ v: 2, key: 17, label: 'all US houses', at: 1, fetchedAt: t - 1000, items: [[4306, 208]], meta: [[4306, 'Silk Cloth', 1]] }));
+  const pages = [];
+  const fetch = async (url) => {
+    const u = new URL(url);
+    const json = (o) => ({ ok: true, status: 200, json: async () => o });
+    if (u.pathname === '/v1/houses') return json(HOUSES);
+    if (u.searchParams.get('offset') !== null) { pages.push(url); return json({ total: 1, rows: [{ item: { item_id: 4306, name: 'Silk Cloth' }, current: { min_unit: 150 }, stats: { market_value: 210 } }] }); }
+    return json({ rows: [] });
+  };
+  const mk = createMarket({ fetch, file, now: () => t, sleep: async (ms) => { t += ms; } });
+  await mk.update(game(BAGS));
+  assert.equal(await mk.updateFull(), true, 'the old one, at once');
+  assert.match(mk.pricesLua(), /\[4306\]=208/);
+  assert.equal(pages.length, 0);
+  assert.equal(await mk.updateFull(), false);
+  t += RETRY_MS + 1;
+  assert.equal(await mk.updateFull(), true, 'downloaded again soon');
+  assert.equal(pages.length, 1);
+});

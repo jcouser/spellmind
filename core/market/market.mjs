@@ -285,7 +285,9 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
   if (fullFile) {
     try {
       const c = JSON.parse(fs.readFileSync(fullFile, 'utf8'));
-      if (c && c.v === 3 && Number.isInteger(c.key) && Array.isArray(c.items) && Number.isFinite(c.fetchedAt)) cached = c;
+      // An older one (v2: no cheapest listings) is used too, and downloaded again soon (seen
+      // 2026-12-06: thrown away, the AI had no prices while a slow download ran).
+      if (c && (c.v === 3 || c.v === 2) && Number.isInteger(c.key) && Array.isArray(c.items) && Number.isFinite(c.fetchedAt)) cached = c;
     } catch { /* none yet */ }
   }
   function saveFull() {
@@ -301,7 +303,7 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
     if (!full && cached && cached.key === house.key && now() - cached.fetchedAt < FULL_MS) {
       full = { key: cached.key, label: house.label, at: cached.at ?? null, items: new Map(cached.items), lows: new Map(Array.isArray(cached.lows) ? cached.lows : []),
         meta: new Map((cached.meta || []).map(([id, name, q, c, s, r, l]) => [id, { name, q, ...(c ? { c, s, r, l } : {}) }])) };
-      fullAt = cached.fetchedAt;
+      fullAt = cached.v === 3 ? cached.fetchedAt : Math.min(cached.fetchedAt, now() - FULL_MS + RETRY_MS);
       cached = null;
       log('market-full', { house: house.kind, items: full.items.size, kept: true });
       return true;

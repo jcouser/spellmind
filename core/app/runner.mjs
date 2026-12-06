@@ -164,7 +164,8 @@ export function startSpellmind({ dataDir: DATA, cfg = {}, over = {}, onEvent = (
     if (!c) return;
     const changed = await market.update({ state: gameState(c) });
     st.market = market.status();
-    if (changed) { svc.publisher.publish({ push: true }); emit('market', {}); }
+    const dealt = await market.updateDeals();
+    if (changed || dealt) { svc.publisher.publish({ push: true }); emit('market', {}); }
     // The whole house, for loot and the rest (read by the game at login and /reload).
     if (await market.updateFull()) writePrices();
   };

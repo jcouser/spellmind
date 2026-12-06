@@ -52,6 +52,7 @@ P.TABS = {
 	{ id = "spells", name = "Spells", icon = "Interface\\Icons\\Spell_Holy_MagicalSentry" },
 	{ id = "professions", name = "Professions", icon = "Interface\\Icons\\Trade_BlackSmithing" },
 	{ id = "gold", name = "Gold", icon = "Interface\\Icons\\INV_Misc_Coin_01" },
+	{ id = "market", name = "Market", icon = "Interface\\Icons\\INV_Misc_Coin_02" },
 	{ id = "nudges", name = "Nudges", icon = "Interface\\AddOns\\Spellmind\\Media\\Mark" },
 	{ id = "settings", name = "Settings", icon = "Interface\\Icons\\INV_Misc_Gear_01" },
 }
@@ -65,6 +66,7 @@ P.ASKS = {
 	spells = { { "What do I train next?", "What should I train next, and when? Which spells matter most for me?" }, { "My rotation", "What should my basic rotation be with the spells I have?" } },
 	professions = { { "Level my professions", "How do I level my professions from where they are now?" }, { "Which suit me?", "Which professions suit my class and how I play, and why?" } },
 	gold = { { "Make gold", "How can I make gold at my level with what I have?" }, { "Bag space", "My bags: what should I clear, sell or bank first?" } },
+	market = { { "Worth selling?", "What in my bags is worth putting on the auction house, and at about what price each?" }, { "AH gold", "How could I make gold at the auction house at my level, with what I have?" } },
 }
 P.SLOT_NAMES = { "Head", "Neck", "Shoulder", "Shirt", "Chest", "Waist", "Legs", "Feet", "Wrist", "Hands", "Ring", "Ring",
 	"Trinket", "Trinket", "Back", "Main Hand", "Off Hand", "Ranged", "Tabard" }
@@ -188,6 +190,7 @@ local function Draw(f, specs, keepScroll)
 		r.left:ClearAllPoints()
 		r.right:ClearAllPoints()
 		if r.mark then r.mark:Hide() end
+		if r.input and s.kind ~= "search" then r.input:Hide() end
 		r.link = s.kind == "item" and type(s.link) == "string" and s.link or nil
 		r.invSlot = s.kind == "item" and tonumber(s.invSlot) or nil
 		r:EnableMouse(r.link ~= nil or r.invSlot ~= nil)
@@ -201,7 +204,43 @@ local function Draw(f, specs, keepScroll)
 				r:SetBackdropBorderColor(0, 0, 0, 0)
 			end
 		end
-		if s.kind == "head" then
+		if s.kind == "search" then
+			-- A search box (the Market tab): typing redraws the tab a moment after the last key; the box
+			-- is the same frame each draw, so it keeps its text and focus.
+			if not r.input then
+				r.input = CreateFrame("EditBox", nil, r, "BackdropTemplate")
+				r.input:SetAutoFocus(false)
+				r.input:SetFontObject(ChatFontNormal or GameFontHighlight)
+				r.input:SetTextInsets(8, 8, 0, 0)
+				if r.input.SetBackdrop then
+					r.input:SetBackdrop(BACKDROP)
+					r.input:SetBackdropColor(0.04, 0.03, 0.1, 0.95)
+					r.input:SetBackdropBorderColor(0.58, 0.45, 0.98, 1)
+				end
+				r.input.hint = r.input:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+				r.input.hint:SetPoint("LEFT", r.input, "LEFT", 9, 0)
+				r.input:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+				r.input:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+				r.input:SetScript("OnTextChanged", function(self, user)
+					self.hint:SetShown((self:GetText() or "") == "")
+					if not user or not self.onChange then return end
+					self.wait = (self.wait or 0) + 1
+					local mine = self.wait
+					C_Timer.After(0.3, function() if self.wait == mine and self.onChange then self.onChange(self:GetText() or "") end end)
+				end)
+			end
+			r:SetHeight(28)
+			r.input:ClearAllPoints()
+			r.input:SetPoint("TOPLEFT", r, "TOPLEFT", 2, -2)
+			r.input:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -2, 2)
+			r.input.onChange = s.onChange
+			if (r.input:GetText() or "") ~= (s.text or "") then r.input:SetText(s.text or "") end
+			r.input.hint:SetText(s.placeholder or "")
+			r.input.hint:SetShown((r.input:GetText() or "") == "")
+			r.input:Show()
+			r.left:SetText("")
+			y = y - 32
+		elseif s.kind == "head" then
 			r:SetHeight(26)
 			r.left:SetFontObject(GameFontNormal)
 			r.left:SetPoint("BOTTOMLEFT", r, "BOTTOMLEFT", 2, 4)
@@ -1855,6 +1894,110 @@ function P.Show(id, keepScroll)
 		ns.Window.Layout(true)
 	end
 	return f
+end
+
+-- Market (the player, 2026-12-05: "a light version of BootyBayBroker", in the addon too): search the
+-- auction house by name, the shopping list, the app's deals, and the bags at market value. Prices are
+-- the app's from Forever AH: the whole house's in Prices.lua (read at login and /reload), the bags'
+-- and the deals live in the slot. Each item row shows its tooltip on hover.
+P.MARKET_DEALS = 6
+P.MARKET_BAGS = 12
+local function MarketRow(id, name, q, right, sub, actions)
+	local GL = ns.Gold
+	name = name or GL.ItemName(id) or ("item " .. id)
+	return { kind = "item", icon = GL.ItemIcon(id), left = (QUALITY[q or GL.ItemQuality(id)] or QUALITY[1]) .. ns.Escape(name) .. "|r",
+		right = right, sub = sub, link = "item:" .. id, actions = actions }
+end
+local function AddAction(id, label)
+	return { label or "+ List", function(button)
+		ns.Gold.ShopAdd(id, button == "RightButton" and 10 or 1)
+		P.Show("market", true)
+	end, tip = "Adds one to your shopping list (right-click: 10)." }
+end
+
+function Tabs.market()
+	local GL = ns.Gold
+	local out = {}
+	out[#out + 1] = { kind = "search", text = P.marketQuery or "", placeholder = "Search the auction house: silk, mithril, recipe…",
+		onChange = function(text)
+			P.marketQuery = text
+			P.Show("market", true)
+		end }
+	local D = rawget(_G, "SpellmindPricesData")
+	local house = (ns.db and type(ns.db.prices) == "table" and ns.db.prices.house) or (type(D) == "table" and D.house) or nil
+
+	-- The search.
+	local q = P.marketQuery or ""
+	if #q:gsub("%s", "") >= 2 then
+		out[#out + 1] = { kind = "head", text = "Search" }
+		if not GL.HasHouseData() then
+			out[#out + 1] = { kind = "text", text = "|cff888888Search needs the auction house's prices from the Spellmind app: it writes them while it runs, and the game reads them at login or /reload.|r" }
+		else
+			local found = GL.Search(q)
+			for _, it in ipairs(found) do
+				local p = GL.Price(it.id)
+				out[#out + 1] = MarketRow(it.id, it.name, nil, p and Money(p.market or p.min) or "", nil, { AddAction(it.id) })
+			end
+			if #found == 0 then out[#out + 1] = { kind = "text", text = "|cff888888Nothing by that name on the auction house.|r" } end
+		end
+	end
+
+	-- The shopping list.
+	local list = GL.ShopList()
+	out[#out + 1] = { kind = "head", text = "Shopping list" }
+	if #list == 0 then
+		out[#out + 1] = { kind = "text", text = "|cff888888Add items with + List, from a search or a deal.|r" }
+	else
+		local total, unknown = 0, 0
+		for _, e in ipairs(list) do
+			local p = GL.Price(e.id)
+			local each = p and (p.market or p.min)
+			if each then total = total + each * e.n else unknown = unknown + 1 end
+			out[#out + 1] = MarketRow(e.id, nil, nil, each and Money(each * e.n) or "|cff888888no price|r",
+				"|cff888888" .. e.n .. (each and (" × " .. Money(each)) or "") .. "|r", {
+					{ "-", function(button) GL.ShopSet(e.id, e.n - (button == "RightButton" and 10 or 1)); P.Show("market", true) end, tip = "One less (right-click: 10)." },
+					{ "+", function(button) GL.ShopSet(e.id, e.n + (button == "RightButton" and 10 or 1)); P.Show("market", true) end, tip = "One more (right-click: 10)." },
+					{ "Remove", function() GL.ShopSet(e.id, 0); P.Show("market", true) end, tip = "Takes it off the list." },
+				})
+		end
+		out[#out + 1] = { kind = "text", text = "About " .. Money(total) .. " at market value" .. (unknown > 0 and (", " .. unknown .. " without a price") or "")
+			.. ". |cff888888The Spellmind app's Market tab prices it against the auctions now.|r" }
+	end
+
+	-- The app's deals.
+	local deals = GL.Deals()
+	out[#out + 1] = { kind = "head", text = "Deals" }
+	if #deals == 0 then
+		out[#out + 1] = { kind = "text", text = "|cff888888The Spellmind app looks for deals every hour while it runs.|r" }
+	else
+		for _, vendor in ipairs({ false, true }) do
+			local shown = 0
+			for _, d in ipairs(deals) do
+				if d.vendor == vendor and shown < P.MARKET_DEALS then
+					if shown == 0 then out[#out + 1] = { kind = "label", text = vendor and "Under what a vendor pays" or "Under market value" } end
+					shown = shown + 1
+					local off = d.ref and d.ref > 0 and math.floor((1 - d.unit / d.ref) * 100 + 0.5) or nil
+					out[#out + 1] = MarketRow(d.id, d.name, d.q, Money(d.unit) .. (d.n > 1 and ("|cff888888 each, " .. d.n .. "|r") or ""),
+						"|cff888888" .. (vendor and "a vendor pays " or "worth ") .. Money(d.ref or 0) .. (off and (" · " .. off .. "% under") or "") .. "|r", { AddAction(d.id) })
+				end
+			end
+		end
+	end
+
+	-- The bags at market value.
+	local bags = GL.BagsAtMarket()
+	out[#out + 1] = { kind = "head", text = "Your bags" }
+	if #bags.list == 0 then
+		out[#out + 1] = { kind = "text", text = "|cff888888Nothing in your bags has an auction house price yet.|r" }
+	else
+		out[#out + 1] = { kind = "text", text = "Worth about " .. Money(bags.total) .. " at market value." }
+		for i, e in ipairs(bags.list) do
+			if i > P.MARKET_BAGS then break end
+			out[#out + 1] = MarketRow(e.id, e.name, e.q, Money(e.copper), "|cff888888" .. e.n .. " × " .. Money(e.each) .. "|r")
+		end
+	end
+	out[#out + 1] = { kind = "text", text = "|cff888888Prices from Forever AH" .. (house and (", " .. ns.Escape(house)) or "") .. ", from Blizzard's Battle.net API.|r" }
+	return out
 end
 
 -- The Chat tab's draw (P.Show does it).

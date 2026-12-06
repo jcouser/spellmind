@@ -18,9 +18,11 @@
 //     forget(): find the player's house again
 //     updateFull(): the whole house's prices, every FULL_MS → true when new
 //     pricesLua(): those as the addon's Prices.lua (items not in the bags: loot, a vendor's), or null
+//     updateDeals(): the top deals for the addon's Market tab, hourly → true when new (in table())
 //   }
 //   setting(): 'auto' | 'all' | a house_key (number) | 'off'
 import fs from 'node:fs';
+import { dealRows } from './browse.mjs';
 
 export const FAH = 'https://forever-ah.com';
 export const MARKET_HOSTS = ['forever-ah.com'];
@@ -34,6 +36,8 @@ export const PAGE = 200; // Forever AH's most rows a request
 export const PAGES_MAX = 60; // 12,000 items at most
 export const BUSY_TRIES = 3; // "server busy": tried again, a few seconds apart
 export const BUSY_WAIT_MS = 4000;
+export const DEALS_MS = 60 * 60 * 1000; // the deals the addon's Market tab shows, this often
+export const DEALS_SENT = { market: 10, vendor: 5 }; // at most, in the slot
 export const DETECT_MIN = 3; // items priced both in the scan and at a house, to compare them
 export const DETECT_CLOSE = 0.25; // the best house's typical difference at most this (log ratio, about 28%)
 export const DETECT_CLEAR = 0.7; // and this much below the next best's
@@ -209,7 +213,7 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
     const items = [];
     for (const [id, p] of prices) if (p.m !== null) items.push([id, Math.round(p.m), p.v === null ? 0 : Math.round(p.v)]);
     const at = asOf ? Math.floor(Date.parse(asOf) / 1000) : null;
-    return { house: house.label, at: Number.isFinite(at) ? at : null, items };
+    return { house: house.label, at: Number.isFinite(at) ? at : null, items, ...(deals && dealsKey === house.key ? { deals } : {}) };
   }
 
   // For the AI: each bag item's prices beside it (copper), and which house.
@@ -259,7 +263,7 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
     if (full && full.key === house.key && now() - fullAt < FULL_MS) return false;
     fullBusy = true;
     try {
-      const items = new Map();
+      const items = new Map(), meta = new Map();
       let total = Infinity, at = null;
       for (let page = 0; page < PAGES_MAX && page * PAGE < total; page++) {
         const j = await get(`/v1/houses/${house.key}/market?limit=${PAGE}&offset=${page * PAGE}`);
@@ -270,12 +274,17 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
         for (const row of rows) {
           const id = row?.item?.item_id;
           const v = num(row?.stats?.market_value) ?? num(row?.current?.min_unit);
-          if (Number.isInteger(id) && v !== null && v > 0) items.set(id, Math.round(v));
+          if (Number.isInteger(id) && v !== null && v > 0) {
+            items.set(id, Math.round(v));
+            // Its name and quality, for the addon's search (Market tab).
+            const QL = { POOR: 0, COMMON: 1, UNCOMMON: 2, RARE: 3, EPIC: 4, LEGENDARY: 5 };
+            if (typeof row.item.name === 'string' && row.item.name) meta.set(id, { name: row.item.name.slice(0, 80), q: QL[row.item.quality] ?? 1 });
+          }
         }
       }
       if (!items.size) return false;
       const t = at ? Math.floor(Date.parse(at) / 1000) : null;
-      full = { key: house.key, label: house.label, at: Number.isFinite(t) ? t : null, items };
+      full = { key: house.key, label: house.label, at: Number.isFinite(t) ? t : null, items, meta };
       fullAt = now();
       log('market-full', { house: house.kind, items: items.size });
       return true;
@@ -286,6 +295,30 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
       return false;
     } finally { fullBusy = false; }
   }
+  // The deals for the addon's Market tab (the player, 2026-12-05: in game too): the top few under
+  // market value and under a vendor's price, every DEALS_MS.
+  let deals = null, dealsAt = 0, dealsKey = null;
+  async function updateDeals() {
+    if (setting() === 'off' || !house) return false;
+    if (deals && dealsKey === house.key && now() - dealsAt < DEALS_MS) return false;
+    dealsAt = now();
+    try {
+      const out = [];
+      for (const mode of ['market', 'vendor']) {
+        const j = await get(`/v1/houses/${house.key}/deals?mode=${mode}`);
+        for (const d of dealRows(j, mode).slice(0, DEALS_SENT[mode])) {
+          out.push([d.item.id, d.unit, mode === 'vendor' ? d.vendor : d.market, d.quantity || 1, mode === 'vendor' ? 'v' : 'm', d.item.q, d.item.name]);
+        }
+      }
+      deals = out; dealsKey = house.key;
+      return true;
+    } catch (e) {
+      lastError = String(e?.message || e).slice(0, 120);
+      log('market-error', { error: lastError, deals: true });
+      return false;
+    }
+  }
+
   function pricesLua() {
     const head = '-- Spellmind: auction house prices from Forever AH (forever-ah.com), for items not in your bags (loot, a\n'
       + '-- vendor\'s). Written by the Spellmind app every few hours, read at login and /reload; nil until then.\n';
@@ -294,7 +327,17 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
     const ids = [...full.items.keys()].sort((a, b) => a - b);
     const lines = [];
     for (let i = 0; i < ids.length; i += 20) lines.push(ids.slice(i, i + 20).map(id => `[${id}]=${full.items.get(id)}`).join(','));
-    return `${head}SpellmindPricesData = { house = "${label}", at = ${full.at ?? 'nil'}, items = {\n${lines.join(',\n')}\n} }\n`;
+    // Names (a Lua string: quotes, backslashes and control characters escaped) and qualities other than
+    // common, for the Market tab's search.
+    const esc = t => t.replace(/[\\"]/g, c => `\\${c}`).replace(/[\x00-\x1f]/g, ' ');
+    const nm = [], ql = [];
+    for (let i = 0; i < ids.length; i += 10) {
+      const part = ids.slice(i, i + 10).filter(id => full.meta?.get(id));
+      if (part.length) nm.push(part.map(id => `[${id}]="${esc(full.meta.get(id).name)}"`).join(','));
+    }
+    const odd = ids.filter(id => (full.meta?.get(id)?.q ?? 1) !== 1);
+    for (let i = 0; i < odd.length; i += 20) ql.push(odd.slice(i, i + 20).map(id => `[${id}]=${full.meta.get(id).q}`).join(','));
+    return `${head}SpellmindPricesData = { house = "${label}", at = ${full.at ?? 'nil'}, items = {\n${lines.join(',\n')}\n}, names = {\n${nm.join(',\n')}\n}, quality = {\n${ql.join(',\n')}\n} }\n`;
   }
-  return { update, table, enrich, status, forget, updateFull, pricesLua };
+  return { update, table, enrich, status, forget, updateFull, pricesLua, updateDeals };
 }

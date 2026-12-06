@@ -147,8 +147,9 @@ test('market: the whole house, page by page, into Prices.lua (loot and the rest)
     if (u.searchParams.get('offset') !== null) {
       if (busy-- > 0) return json({ error: 'server busy, try again' });
       const off = Number(u.searchParams.get('offset'));
+      const NAMED = { 0: { name: 'Silk "Cloth" \\ x', quality: 'COMMON' }, 1: { name: 'Mithril Bar', quality: 'UNCOMMON' } };
       const rows = [];
-      for (let i = off; i < Math.min(total, off + PAGE); i++) rows.push({ item: { item_id: 1000 + i }, current: { min_unit: 50 }, stats: { market_value: i === 0 ? null : 70 } });
+      for (let i = off; i < Math.min(total, off + PAGE); i++) rows.push({ item: { item_id: 1000 + i, ...NAMED[i] }, current: { min_unit: 50 }, stats: { market_value: i === 0 ? null : 70 } });
       return json({ as_of: '2026-12-05T20:00:00Z', total, rows });
     }
     return json({ as_of: '2026-12-05T20:00:00Z', rows: [] });
@@ -161,9 +162,44 @@ test('market: the whole house, page by page, into Prices.lua (loot and the rest)
   const lua = mk.pricesLua();
   assert.match(lua, /SpellmindPricesData = \{ house = "all US houses", at = \d+, items = \{/);
   assert.match(lua, /\[1000\]=50,\[1001\]=70/, 'the market value, else the lowest');
-  assert.match(lua, /\[1202\]=70\n\} \}/, 'all pages');
+  assert.match(lua, /\[1202\]=70\n\}, names/, 'all pages');
+  assert.ok(lua.includes('names = {\n[1000]="Silk \\"Cloth\\" \\\\ x",[1001]="Mithril Bar"\n}'), 'names, escaped');
+  assert.ok(lua.includes('quality = {\n[1001]=2\n}'), 'qualities other than common');
+  // It parses as Lua, and reads back.
+  const { lauxlib, lualib, lua: L, to_luastring } = (await import('fengari')).default;
+  const st = lauxlib.luaL_newstate();
+  lualib.luaL_openlibs(st);
+  assert.equal(lauxlib.luaL_dostring(st, to_luastring(`${lua}\nreturn SpellmindPricesData.names[1000] .. "|" .. SpellmindPricesData.items[1202]`)), 0);
+  assert.equal(L.lua_tojsstring(st, -1), 'Silk "Cloth" \\ x|70');
   assert.equal(asked.filter(u => u.includes('offset=')).length, 3, 'two pages, one asked twice (busy)');
   assert.equal(await mk.updateFull(), false, 'not again soon');
   t += FULL_MS + 1;
   assert.equal(await mk.updateFull(), true, 'a few hours on: again');
+});
+
+test('market: the top deals for the addon\'s Market tab, in the slot\'s table, hourly', async () => {
+  const { DEALS_MS } = await import('../../core/market/market.mjs');
+  let t = 1_000_000;
+  const asked = [];
+  const SILK = { item_id: 4306, name: 'Silk Cloth', quality: 'COMMON' };
+  const fetch = async (url) => {
+    asked.push(String(url));
+    const u = new URL(url);
+    const json = (o) => ({ ok: true, status: 200, json: async () => o });
+    if (u.pathname === '/v1/houses') return json(HOUSES);
+    if (u.pathname.endsWith('/deals')) {
+      return json(u.searchParams.get('mode') === 'vendor'
+        ? { rows: [{ item: { item_id: 14047, name: 'Runecloth', quality: 'COMMON' }, quantity: 1, unit_buyout: 302, sell_price: 400 }] }
+        : { rows: [{ item: SILK, quantity: 20, unit_buyout: 150, market_value: 208, sold_per_day: 100, discount_pct: 28 }, { item: SILK, quantity: 1, unit_buyout: 1, market_value: 999, sold_per_day: 100, discount_pct: 99 }] });
+    }
+    return json({ rows: [] });
+  };
+  const mk = createMarket({ fetch, now: () => t, sleep: async (ms) => { t += ms; } });
+  assert.equal(await mk.updateDeals(), false, 'no house yet');
+  await mk.update(game(BAGS));
+  assert.equal(await mk.updateDeals(), true);
+  assert.deepEqual(mk.table().deals, [[4306, 150, 208, 20, 'm', 1, 'Silk Cloth'], [14047, 302, 400, 1, 'v', 1, 'Runecloth']], 'the 99% one left out');
+  assert.equal(await mk.updateDeals(), false, 'not again within the hour');
+  t += DEALS_MS + 1;
+  assert.equal(await mk.updateDeals(), true);
 });

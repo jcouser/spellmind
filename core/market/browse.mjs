@@ -30,7 +30,7 @@ const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const QUALITY = { POOR: 0, COMMON: 1, UNCOMMON: 2, RARE: 3, EPIC: 4, LEGENDARY: 5 };
 
 // An item as the window shows it.
-function itemOf(it) {
+export function itemOf(it) {
   if (!it || !Number.isInteger(it.item_id)) return null;
   return {
     id: it.item_id,
@@ -41,6 +41,19 @@ function itemOf(it) {
     req: num(it.required_level) || null,
     vendor: num(it.sell_price) || null,
   };
+}
+
+// A deals answer's rows worth showing (the window's and the addon's: market.mjs).
+export function dealRows(j, mode) {
+  const rows = Array.isArray(j?.rows) ? j.rows : [];
+  return rows.filter(r => mode === 'vendor' || ((num(r.sold_per_day) ?? 0) >= DEAL_MIN_SOLD && (num(r.discount_pct) ?? 0) >= DEAL_MIN_DISCOUNT && (num(r.discount_pct) ?? 0) <= DEAL_MAX_DISCOUNT))
+    .map(r => ({
+      item: itemOf(r.item), quantity: num(r.quantity), unit: num(r.unit_buyout), buyout: num(r.buyout),
+      market: num(r.market_value), vendor: num(r.sell_price), discount: num(r.discount_pct), profit: num(r.sellable_profit ?? r.profit),
+      soldPerDay: num(r.sold_per_day), timeLeft: typeof r.time_left === 'string' ? r.time_left : null,
+    }))
+    .filter(r => r.item && r.unit !== null)
+    .slice(0, DEALS_MAX);
 }
 
 export function createBrowse({ fetch, now = Date.now, sleep = (ms) => new Promise(r => setTimeout(r, ms)), iconDir = null } = {}) {
@@ -127,19 +140,7 @@ export function createBrowse({ fetch, now = Date.now, sleep = (ms) => new Promis
     if (!Number.isInteger(key)) throw new Error('bad house');
     const m = mode === 'vendor' ? 'vendor' : 'market';
     const j = await get(`/v1/houses/${key}/deals?mode=${m}`);
-    const rows = Array.isArray(j?.rows) ? j.rows : [];
-    return {
-      mode: m,
-      asOf: typeof j?.as_of === 'string' ? j.as_of : null,
-      rows: rows.filter(r => m === 'vendor' || ((num(r.sold_per_day) ?? 0) >= DEAL_MIN_SOLD && (num(r.discount_pct) ?? 0) >= DEAL_MIN_DISCOUNT && (num(r.discount_pct) ?? 0) <= DEAL_MAX_DISCOUNT))
-        .map(r => ({
-          item: itemOf(r.item), quantity: num(r.quantity), unit: num(r.unit_buyout), buyout: num(r.buyout),
-          market: num(r.market_value), vendor: num(r.sell_price), discount: num(r.discount_pct), profit: num(r.sellable_profit ?? r.profit),
-          soldPerDay: num(r.sold_per_day), timeLeft: typeof r.time_left === 'string' ? r.time_left : null,
-        }))
-        .filter(r => r.item && r.unit !== null)
-        .slice(0, DEALS_MAX),
-    };
+    return { mode: m, asOf: typeof j?.as_of === 'string' ? j.as_of : null, rows: dealRows(j, m) };
   }
 
   // A shopping list ([{ id, n }]) against the house's auctions now: each line's cost and whether

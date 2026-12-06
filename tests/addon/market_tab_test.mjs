@@ -112,3 +112,16 @@ test('Market tab: a slot without deals (the app just started, Forever AH busy) k
   vm.run('NS.Gold.TakePrices({ house = "your house (#123)", at = 3, items = {}, deals = {} })');
   assert.equal(vm.json('#NS.Gold.Deals()'), 0, 'an empty list is the app\'s answer: none now');
 });
+
+test('Market tab: the app\'s download of the whole house, page by page; then new prices ready until a /reload reads them', () => {
+  const vm = session();
+  const said = () => list(vm, 'SpellmindPanel.drawn').filter(x => x.kind === 'text').map(x => plain(x.text));
+  vm.run('NS.Gold.TakePrices({ house = "h", items = {}, full = { loading = { 12, 31 } } })');
+  vm.run('NS.Panel.Show("market")');
+  assert.ok(said().some(t => /downloading the auction house's prices: page 12 of 31/.test(t)), said().join(' | '));
+  vm.run('NS.Gold.TakePrices({ house = "h", items = {}, full = { stamp = 1765000000 } })');
+  vm.run('NS.Panel.Show("market")');
+  assert.ok(said().some(t => /New auction house prices are ready: type \/reload/.test(t)), 'not the ones the game read');
+  vm.run('SpellmindPricesData.stamp = 1765000000; NS.Panel.Show("market")');
+  assert.ok(!said().some(t => /reload to read|downloading/.test(t)), 'read: nothing to say');
+});

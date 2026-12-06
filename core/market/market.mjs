@@ -49,7 +49,8 @@ export const REGIONS = { 1: 'us', 2: 'kr', 3: 'eu', 4: 'tw' };
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
-export function createMarket({ fetch, file = null, now = Date.now, log = () => {}, setting = () => 'auto', sleep = (ms) => new Promise(r => setTimeout(r, ms)) } = {}) {
+// onProgress(): the whole house's download moved on (a page, its end), for the addon to be told.
+export function createMarket({ fetch, file = null, now = Date.now, log = () => {}, setting = () => 'auto', sleep = (ms) => new Promise(r => setTimeout(r, ms)), onProgress = () => {} } = {}) {
   // Saved: the house found for each region and faction ({ "us:Alliance": { key, at } }), and when a
   // search found none.
   let saved = { found: {}, tried: {} };
@@ -214,7 +215,10 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
     const items = [];
     for (const [id, p] of prices) if (p.m !== null) items.push([id, Math.round(p.m), p.v === null ? 0 : Math.round(p.v)]);
     const at = asOf ? Math.floor(Date.parse(asOf) / 1000) : null;
-    return { house: house.label, at: Number.isFinite(at) ? at : null, items, ...(deals && dealsKey === house.key ? { deals } : {}) };
+    // The whole house: its download's progress, or the stamp of the Prices.lua written last (the addon
+    // compares its own, read at login: different, a /reload reads the new one).
+    const fullOf = loading ? { loading: [loading.done, loading.pages ?? 0] } : (full ? { stamp: Math.floor(fullAt / 1000) } : null);
+    return { house: house.label, at: Number.isFinite(at) ? at : null, items, ...(deals && dealsKey === house.key ? { deals } : {}), ...(fullOf ? { full: fullOf } : {}) };
   }
 
   // For the AI: each bag item's prices beside it (copper), and which house.
@@ -232,7 +236,7 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
   // the region's pool and the player's faction's own.
   function status() {
     return { on: setting() !== 'off', setting: setting(), house: house ? { label: house.label, kind: house.kind, key: house.key } : null,
-      priced: [...prices.values()].filter(p => p.m !== null).length, asOf, error: lastError, choices: choices(), bags: bags() };
+      priced: [...prices.values()].filter(p => p.m !== null).length, asOf, error: lastError, choices: choices(), bags: bags(), loading };
   }
   // The bags' items with their prices, worth most first (the window's Market tab).
   function bags() {
@@ -259,6 +263,7 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
   // corpses"): every item's market value (else its lowest), page by page, into Prices.lua, which the
   // game reads at login and /reload. The bags' own stay live in the slot.
   let full = null, fullAt = 0, fullBusy = false;
+  let loading = null; // { done, pages } while the whole house downloads
   // Kept on disk beside market.json (seen 2026-12-06: Forever AH slow, 15 s a page, so 8 minutes for
   // the 31 pages after each restart): a restart within FULL_MS writes Prices.lua from it at once.
   const fullFile = file ? file.replace(/\.json$/, '') + '-full.json' : null;
@@ -292,9 +297,14 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
     try {
       const items = new Map(), meta = new Map();
       let total = Infinity, at = null;
+      // Its progress, for the Market tab (the player, 2026-12-06: "report on download progress").
+      loading = { done: 0, pages: null };
+      try { onProgress(); } catch { /* a listener's */ }
       for (let page = 0; page < PAGES_MAX && page * PAGE < total; page++) {
         const j = await get(`/v1/houses/${house.key}/market?limit=${PAGE}&offset=${page * PAGE}`);
         total = Number.isFinite(j?.total) ? j.total : 0;
+        loading = { done: page + 1, pages: Math.min(PAGES_MAX, Math.ceil(total / PAGE)) };
+        try { onProgress(); } catch { /* a listener's */ }
         if (j?.as_of) at = j.as_of;
         const rows = Array.isArray(j?.rows) ? j.rows : [];
         if (!rows.length) break;
@@ -327,7 +337,11 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
       log('market-error', { error: lastError, full: true });
       fullAt = now() - FULL_MS + RETRY_MS; // tried again in a few minutes
       return false;
-    } finally { fullBusy = false; }
+    } finally {
+      fullBusy = false;
+      loading = null;
+      try { onProgress(); } catch { /* a listener's */ }
+    }
   }
   // The deals for the addon's Market tab (the player, 2026-12-05: in game too): the top few under
   // market value and under a vendor's price, every DEALS_MS.
@@ -379,7 +393,7 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
     for (let i = 0; i < gearIds.length; i += 10) {
       gr.push(gearIds.slice(i, i + 10).map((id) => { const m = full.meta.get(id); return `[${id}]={${m.c},${m.s},${m.r},${m.l}}`; }).join(','));
     }
-    return `${head}SpellmindPricesData = { house = "${label}", at = ${full.at ?? 'nil'}, items = {\n${lines.join(',\n')}\n}, names = {\n${nm.join(',\n')}\n}, quality = {\n${ql.join(',\n')}\n}, gear = {\n${gr.join(',\n')}\n} }\n`;
+    return `${head}SpellmindPricesData = { house = "${label}", at = ${full.at ?? 'nil'}, stamp = ${Math.floor(fullAt / 1000)}, items = {\n${lines.join(',\n')}\n}, names = {\n${nm.join(',\n')}\n}, quality = {\n${ql.join(',\n')}\n}, gear = {\n${gr.join(',\n')}\n} }\n`;
   }
   return { update, table, enrich, status, forget, updateFull, pricesLua, updateDeals };
 }

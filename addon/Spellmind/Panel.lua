@@ -1925,6 +1925,14 @@ function Tabs.market()
 		end }
 	local D = rawget(_G, "SpellmindPricesData")
 	local house = (ns.db and type(ns.db.prices) == "table" and ns.db.prices.house) or (type(D) == "table" and D.house) or nil
+	-- The whole house's prices: being downloaded (how far), or new ones a /reload would read.
+	local fs, done, pages = GL.FullState()
+	if fs == "loading" then
+		out[#out + 1] = { kind = "text", text = "|cffffd100The Spellmind app is downloading the auction house's prices"
+			.. (pages > 0 and (": page " .. done .. " of " .. pages) or "") .. ".|r |cff888888Search and Upgrades for sale use them after a /reload; this says when.|r" }
+	elseif fs == "ready" then
+		out[#out + 1] = { kind = "text", text = "|cff19ff19New auction house prices are ready: type /reload to read them.|r" }
+	end
 
 	-- The search.
 	local q = P.marketQuery or ""

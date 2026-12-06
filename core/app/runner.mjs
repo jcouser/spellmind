@@ -132,7 +132,13 @@ export function startSpellmind({ dataDir: DATA, cfg = {}, over = {}, onEvent = (
   const pack = loadPack();
   log('pack', { version: pack.version, tokens: pack.tokens });
 
-  const market = createMarket({ fetch: egress.fetch, file: path.join(DATA, 'market.json'), log, setting: ahSetting });
+  // The whole house's download: the addon told how far (a ring at most every few seconds; svc made below).
+  let progressAt = 0;
+  const market = createMarket({ fetch: egress.fetch, file: path.join(DATA, 'market.json'), log, setting: ahSetting, onProgress: () => {
+    if (Date.now() - progressAt < 4000 && market.status().loading) return;
+    progressAt = Date.now();
+    try { svc.publisher.publish({ push: true }); } catch { /* not started yet */ }
+  } });
   const { turn: aiTurn } = createTurn({ m, model, label, provider, pack, log, effort, search, webSearch });
   // The AI sees each bag item's auction house prices beside it.
   const turn = (args) => aiTurn({ ...args, game: market.enrich(args.game) });

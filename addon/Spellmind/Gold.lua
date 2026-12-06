@@ -154,7 +154,28 @@ function GL.TakePrices(p)
 	end
 	-- No deals in this slot (the app just started, or Forever AH was busy): the last ones stay.
 	if type(p.deals) ~= "table" and type(ns.db.prices) == "table" and type(ns.db.prices.deals) == "table" then deals = ns.db.prices.deals end
-	ns.db.prices = { house = type(p.house) == "string" and p.house:sub(1, 40) or nil, at = tonumber(p.at), items = items, deals = deals }
+	-- The whole house's download (the Market tab says how far, and when a /reload reads new prices).
+	local full = type(p.full) == "table" and p.full or nil
+	if full then
+		local L = type(full.loading) == "table" and full.loading
+		full = L and { loading = { tonumber(L[1]) or 0, tonumber(L[2]) or 0 } } or { stamp = tonumber(full.stamp) }
+	end
+	ns.db.prices = { house = type(p.house) == "string" and p.house:sub(1, 40) or nil, at = tonumber(p.at), items = items, deals = deals, full = full }
+	-- The Market tab, open: drawn again with what came.
+	if ns.Panel and ns.Panel.tab == "market" and ns.Panel.Soon then ns.Panel.Soon() end
+end
+
+-- What the Market tab says of the whole house's prices: "loading", done, pages; "ready" (written
+-- since the game read Prices.lua: a /reload reads them); or nil.
+function GL.FullState()
+	local P = ns.db and type(ns.db.prices) == "table" and ns.db.prices
+	local full = P and type(P.full) == "table" and P.full
+	if not full then return nil end
+	if full.loading then return "loading", full.loading[1], full.loading[2] end
+	local D = rawget(_G, "SpellmindPricesData")
+	local have = type(D) == "table" and tonumber(D.stamp) or nil
+	if full.stamp and full.stamp ~= have then return "ready" end
+	return nil
 end
 -- An item's price: { min, market, house, at } or nil. The bags' (live, in the slot), else the whole
 -- house's the app writes into Prices.lua (SpellmindPricesData: { house, at, items = { [id] = market } },

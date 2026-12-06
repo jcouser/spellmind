@@ -161,7 +161,7 @@ test('market: the whole house, page by page, into Prices.lua (loot and the rest)
   await mk.update(game(BAGS));
   assert.equal(await mk.updateFull(), true);
   const lua = mk.pricesLua();
-  assert.match(lua, /SpellmindPricesData = \{ house = "all US houses", at = \d+, items = \{/);
+  assert.match(lua, /SpellmindPricesData = \{ house = "all US houses", at = \d+, stamp = \d+, items = \{/);
   assert.match(lua, /\[1000\]=50,\[1001\]=70/, 'the market value, else the lowest');
   assert.match(lua, /\[1202\]=70\n\}, names/, 'all pages');
   assert.ok(lua.includes('names = {\n[1000]="Silk \\"Cloth\\" \\\\ x",[1001]="Mithril Bar"\n}'), 'names, escaped');
@@ -231,4 +231,29 @@ test('market: deals that failed (Forever AH busy) are asked again in a few minut
   assert.equal(await mk.updateDeals(), false, 'not at once');
   t += RETRY_MS + 1;
   assert.equal(await mk.updateDeals(), true, 'a few minutes on');
+});
+
+test('market: the whole house\'s download tells its progress, in the slot\'s table, then the stamp of the Prices.lua written', async () => {
+  let t = 1_000_000;
+  const seen = [];
+  const fetch = async (url) => {
+    const u = new URL(url);
+    const json = (o) => ({ ok: true, status: 200, json: async () => o });
+    if (u.pathname === '/v1/houses') return json(HOUSES);
+    if (u.searchParams.get('offset') !== null) {
+      seen.push(mk.table().full);
+      const off = Number(u.searchParams.get('offset'));
+      return json({ total: 250, rows: [{ item: { item_id: 5000 + off }, current: { min_unit: 10 }, stats: { market_value: 12 } }] });
+    }
+    return json({ rows: [] });
+  };
+  let rings = 0;
+  const mk = createMarket({ fetch, now: () => t, sleep: async (ms) => { t += ms; }, onProgress: () => { rings += 1; } });
+  await mk.update(game(BAGS));
+  assert.equal(mk.table().full, undefined, 'nothing yet');
+  assert.equal(await mk.updateFull(), true);
+  assert.deepEqual(seen, [{ loading: [0, 0] }, { loading: [1, 2] }], 'how far, as each page is asked');
+  assert.deepEqual(mk.table().full, { stamp: Math.floor(t / 1000) });
+  assert.match(mk.pricesLua(), new RegExp(`stamp = ${Math.floor(t / 1000)}, items`));
+  assert.equal(rings, 4, 'the start, each page, the end');
 });

@@ -2034,6 +2034,31 @@ test('yards between two spots on another zone\'s map are that map\'s, not the pl
   assert.equal(Math.round(vm.num('NS.Route.Yards({ map = 1436, x = 10, y = 50 }, { map = 1436, x = 20, y = 50 }, NS.Route.Here())')), 600, 'Westfall\'s 6000 yards, not Loch Modan\'s 3000');
 });
 
+test('a quest 3 or more levels above you comes later in the route, said "hard for now" (the player, 2026-12-05: step 1 was a level 37 turn-in at 33, among Kurzen mobs)', () => {
+  const vm = newVM({ before: ZONE + `
+    -- Level 15; complete in the log, a level 18 quest handed in close by (but not where you stand).
+    STUB.qdb.npcs[835] = { name = "Strongbox", zone = 38, spawns = { [38] = { { 45, 45 } } }, friendly = "A" }
+    STUB.qdb.quests[734] = { name = "The Hidden Key", zone = 38, level = 18, req = 14, npc = 835, ender = 835 }
+    table.insert(STUB.quests, { title = "The Hidden Key", questID = 734, level = 18, complete = true })` }).login().advance(9);
+  vm.run('NS.Route.Build()');
+  const ks = keys(vm);
+  const at = ks.findIndex(k => k.includes('turnin:734'));
+  assert.ok(at > 0, `not first though nearest: ${ks.join(' | ')}`);
+  assert.equal(vm.json('NS.R.route.hard[734]'), 18);
+  const text = vm.evaluate(`(function() for _, s in ipairs(NS.R.route.stops) do for _, g in ipairs(s.goals) do if g.q == 734 then return NS.Route.StopText(s) end end end end)()`);
+  assert.match(text, /\(level 18: hard for now\)/, text);
+  // Last, not just a little later (seen in game, 2026-12-05: still step 1, its strongbox 311 yards off).
+  assert.equal(at, ks.length - 1, `last: ${ks.join(' | ')}`);
+  // A plan kept from before (its order made without the rule): last too.
+  vm.run('local st = NS.R.route.stops; local s = table.remove(st); table.insert(st, 1, s)');
+  const now = () => Object.values(vm.json('(function() local o = {} for i, s in ipairs(NS.R.route.stops) do o[i] = s.key end return o end)()'));
+  assert.ok(now()[0].includes('turnin:734'), 'first in the old order');
+  vm.run('NS.Route.Build()');
+  assert.equal(vm.evaluate('tostring(NS.R.route.kept)'), 'true', 'the kept order');
+  const ks2 = now();
+  assert.equal(ks2.findIndex(k => k.includes('turnin:734')), ks2.length - 1, `last again: ${ks2.join(' | ')}`);
+});
+
 test('inside an objective\'s area, a pick up or turn-in still to do at that stop keeps the line: you\'re only "there" once only objectives are left (the player, 2026-12-01: in Tiger Mastery\'s circle, the line to Nesingwary\'s camp went)', () => {
   const vm = session();
   vm.run('NS.Route.Build()');

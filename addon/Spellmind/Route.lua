@@ -1580,6 +1580,8 @@ function RT.Build()
 		local saves = RT.Length(keptOrder, start, here) - RT.Length(fresh, start, here)
 		route.shorter = saves >= RT.SHORTER_YARDS and math.floor(saves / 100 + 0.5) * 100 or nil
 		route.xp, route.low, route.ups, route.kxp, route.worth = RT.Worth(route.stops, start, here, level)
+		route.hard, route.late = RT.Hard(route.stops, level, log, route.low)
+		route.stops = RT.HardLast(route.stops, route.hard, here, rules)
 		RT.PlaceObjectives(route.stops, start, here)
 	else
 	route.stops = RT.Order(stops, start, here, rules)
@@ -1587,24 +1589,26 @@ function RT.Build()
 	-- real detour is marked "worth skipping?", and its stops come later (the order again, those stops'
 	-- way dearer), so the ones worth more come first. Nothing is dropped: Skip is the player's.
 	route.xp, route.low, route.ups, route.kxp, route.worth = RT.Worth(route.stops, start, here, level)
-	if next(route.low) then
+	route.hard, route.late = RT.Hard(route.stops, level, log, route.low)
+	if next(route.late) then
 		local function Cost(a, b, h)
 			local d = RT.Yards(a, b, h)
-			if b.goals and RT.StopLow(b, route.low) then d = d * RT.LOW_LATER end
+			if b.goals and RT.StopLow(b, route.late) then d = d * RT.LOW_LATER end
 			return d
 		end
 		route.stops = RT.Order(stops, start, here, rules, Cost)
 	end
 	-- Each objective where it's least out of the way, then the order again (twice at most).
-	local lowCost = next(route.low) and function(a, b, h)
+	local lowCost = next(route.late) and function(a, b, h)
 		local d = RT.Yards(a, b, h)
-		if b.goals and RT.StopLow(b, route.low) then d = d * RT.LOW_LATER end
+		if b.goals and RT.StopLow(b, route.late) then d = d * RT.LOW_LATER end
 		return d
 	end or nil
 	for _ = 1, RT.PLACE_PASSES do
 		if not RT.PlaceObjectives(route.stops, start, here, lowCost) then break end
 		route.stops = RT.Order(stops, start, here, rules, lowCost)
 	end
+	route.stops = RT.HardLast(route.stops, route.hard, here, rules)
 	end
 	-- Where you stand: a stop done on the spot (pick ups, quests ready to hand in) comes first, when no
 	-- rule holds it (the player, 2026-11-30: at the giver in Southshore, its turn-in was put after the
@@ -1666,9 +1670,9 @@ function RT.Build()
 	R.routeCurKey = nil
 	for _, s in ipairs(route.stops) do if not RT.Skipped(s) then R.routeCurKey = s.key; break end end
 	-- What the order was made from, for /sm route why.
-	route.start, route.here, route.cost = start, here, route.low and next(route.low) and function(a, b, h)
+	route.start, route.here, route.cost = start, here, route.late and next(route.late) and function(a, b, h)
 		local d = RT.Yards(a, b, h)
-		if b.goals and RT.StopLow(b, route.low) then d = d * RT.LOW_LATER end
+		if b.goals and RT.StopLow(b, route.late) then d = d * RT.LOW_LATER end
 		return d
 	end or nil
 	if Q then route.where = RT.Zones(true) end
@@ -3333,13 +3337,69 @@ function RT.StopText(st, short)
 end
 -- " (class quest)", " (upgrade: Hands)": what makes a stop worth more than its XP.
 function RT.StopTags(st)
-	local class, up
+	local class, up, hard
 	local ups = R.route and R.route.ups or {}
+	local hards = R.route and R.route.hard or {}
 	for _, g in ipairs(st.goals or {}) do
 		if g.class then class = true end
 		if ups[g.q] then up = ups[g.q] end
+		if hards[g.q] and not RT.GoalDone(g) then hard = math.max(hard or 0, hards[g.q]) end
 	end
 	return (class and " |cffff9933(class quest)|r" or "") .. (up and (" |cff19ff19(upgrade: " .. ns.Escape(up) .. ")|r") or "")
+		.. (hard and (" |cffff8040(level " .. hard .. ": hard for now)|r") or "")
+end
+
+-- Quests RT.HARD_ABOVE levels or more above you (the player, 2026-12-05: step 1 was The Hidden Key's
+-- turn-in, level 37 at 33, among Kurzen mobs; complete, so let through at any level): { [q] = level },
+-- and with the ones worth skipping, the ones whose stops come later in the order (RT.LOW_LATER), by
+-- which time you've levelled. A pick up for later isn't hard: it's only picked up.
+RT.HARD_ABOVE = 3
+function RT.Hard(stops, level, log, low)
+	local Q = L()
+	local hard, late = {}, {}
+	for q in pairs(low or {}) do late[q] = true end
+	for _, st in ipairs(stops) do
+		for _, g in ipairs(st.goals) do
+			if g.q and g.q > 0 and hard[g.q] == nil and not g.later then
+				local ql = tonumber(g.level) or (log and log[g.q] and tonumber(log[g.q].level)) or (Q and tonumber((Try(Q.Quest.questLevel, g.q)))) or nil
+				hard[g.q] = (ql and ql >= level + RT.HARD_ABOVE) and ql or false
+			end
+		end
+	end
+	for q, ql in pairs(hard) do if ql then late[q] = true else hard[q] = nil end end
+	return hard, late
+end
+
+-- The hard ones last (seen in game, 2026-12-05: The Hidden Key's turn-in, level 37 at 33, stayed
+-- step 1: the strongbox was 311 yards away, and a dearer way there, RT.LOW_LATER, still left it the
+-- nearest). A stop with only hard quests' goals goes after the rest, with what must follow it; one
+-- with other goals too stays (you're there anyway). → the order.
+function RT.HardLast(order, hard, here, rules)
+	if not next(hard or {}) then return order end
+	local move = {}
+	for _, s in ipairs(order) do if RT.StopLow(s, hard) then move[s] = true end end
+	if not next(move) then return order end
+	local at = {}
+	for _, s in ipairs(order) do for _, g in ipairs(s.goals or {}) do at[RT.GoalKey(g)] = s end end
+	local grew = true
+	while grew do
+		grew = false
+		for _, r in ipairs(rules or {}) do
+			local a, b = at[r[1]], at[r[2]]
+			if a and b and move[a] and not move[b] then move[b] = true; grew = true end
+		end
+	end
+	local head, tail, placed = {}, {}, {}
+	for _, s in ipairs(order) do
+		if move[s] then tail[#tail + 1] = s
+		else
+			head[#head + 1] = s
+			for _, g in ipairs(s.goals or {}) do placed[RT.GoalKey(g)] = true end
+		end
+	end
+	if #head == 0 then return order end
+	for _, s in ipairs(RT.Order(tail, head[#head], here, rules or {}, nil, placed)) do head[#head + 1] = s end
+	return head
 end
 
 -- Skip the current step (the player's Next); Back brings the last one skipped back.

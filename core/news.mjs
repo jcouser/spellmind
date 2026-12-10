@@ -224,6 +224,22 @@ export const NEWS = Object.freeze([
       'The line from you starts beside you on the way, and stays on while you still have someone to see in an objective\'s area.',
     ]),
   }),
+  Object.freeze({
+    version: '0.11.0',
+    headline: 'The auction house, in Spellmind',
+    tagline: 'Prices from your own auction house in your tooltips, a new Market tab, and your AI\'s answers.',
+    features: Object.freeze([
+      Object.freeze({ title: 'Prices where you look', text: 'Every item you could sell shows its auction price in its tooltip (the whole stack\'s with Shift), loot still on a corpse too. Spellmind finds your own auction house from Auctionator\'s scan, or uses your region\'s.' }),
+      Object.freeze({ title: 'A Market tab', text: 'Search the auction house, keep a shopping list, and see deals and what your bags are worth. Upgrades for sale finds the gear on sale that\'s better for you, the biggest and the most for the gold.' }),
+      Object.freeze({ title: 'Ask your AI about prices', text: '"What\'s mithril worth?" gets your own house\'s prices: what one costs to buy now, and what it usually sells for.' }),
+    ]),
+    note: 'Needs the Spellmind app running: prices come from Forever AH (forever-ah.com). Only item numbers leave your PC, never your character.',
+    changes: Object.freeze([
+      'A weapon is weighed every way you could wear it: a main-hand weapon for a dual-wielder, with your main hand moved to the off hand. No more "safe to sell" for an upgrade.',
+      'A quest 3 or more levels above you comes last on the route, marked "hard for now".',
+      'The app has a Market tab too: search any item, its price over 30 days, deals, and a shopping list priced against what\'s listed now.',
+    ]),
+  }),
 ]);
 
 const parts = (v) => String(v ?? '').split('.').map((n) => parseInt(n, 10) || 0);

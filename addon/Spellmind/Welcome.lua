@@ -27,7 +27,7 @@ WL.TITLE = "Welcome to Spellmind"
 WL.INTRO = "Your companion for WoW Forever. It knows your character as you play, and says what to do next."
 -- The welcome shows the highlights of every version after this one (the last that players had): set it
 -- to the version before the one being published (docs/releasing.md).
-WL.FRESH_SINCE = "0.9.2"
+WL.FRESH_SINCE = "0.10.0"
 WL.TRY_ALWAYS = "route" -- the welcome's Try it now when nothing is new
 -- What's always there, after what's new. The quest route since 0.5.0 (published 2026-11-20): once it's no
 -- longer new, a new player still meets it here.
@@ -248,6 +248,20 @@ WL.NEWS = {
 			"An item no one sells or drops is named, with \"you can make it\" when you know the recipe.",
 			"The line from you starts beside you on the way, and stays on while you still have someone to see in an objective's area.",
 		} },
+	{ version = "0.11.0", try = "market",
+		headline = "The auction house, in Spellmind",
+		tagline = "Prices from your own auction house in your tooltips, a new Market tab, and your AI's answers.",
+		features = {
+			{ icon = "Interface\\Icons\\INV_Misc_Coin_02", title = "Prices where you look", text = "Every item you could sell shows its auction price in its tooltip (the whole stack's with Shift), loot still on a corpse too. Spellmind finds your own auction house from Auctionator's scan, or uses your region's." },
+			{ icon = "Interface\\Icons\\INV_Misc_Bag_10", title = "A Market tab", text = "Search the auction house, keep a shopping list, and see deals and what your bags are worth. Upgrades for sale finds the gear on sale that's better for you, the biggest and the most for the gold." },
+			{ icon = "Interface\\Icons\\INV_Misc_Note_01", title = "Ask your AI about prices", text = "\"What's mithril worth?\" gets your own house's prices: what one costs to buy now, and what it usually sells for." },
+		},
+		note = "Needs the Spellmind app running: prices come from Forever AH (forever-ah.com). Only item numbers leave your PC, never your character.",
+		changes = {
+			"A weapon is weighed every way you could wear it: a main-hand weapon for a dual-wielder, with your main hand moved to the off hand. No more \"safe to sell\" for an upgrade.",
+			"A quest 3 or more levels above you comes last on the route, marked \"hard for now\".",
+			"The app has a Market tab too: search any item, its price over 30 days, deals, and a shopping list priced against what's listed now.",
+		} },
 }
 
 -- What each news's "Try it now" does: the route on, and its tab.
@@ -255,6 +269,10 @@ WL.TRY = {
 	route = function()
 		if ns.Route and not ns.Route.On() then ns.Route.SetOn(true) end
 		if ns.Panel and ns.Panel.Show then ns.Panel.Show("route") end
+	end,
+	-- The auction house: the Market tab.
+	market = function()
+		if ns.Panel and ns.Panel.Show then ns.Panel.Show("market") end
 	end,
 	-- The class questlines: the Quests tab lists them, each with Route.
 	classq = function()

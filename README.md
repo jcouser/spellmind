@@ -36,6 +36,7 @@ Spellmind is two parts:
 | The quest route: your steps, an arrow, the world map and minimap, where to go next | ✓ | ✓ |
 | Quests, Dungeons, Gear, Talents, Spells, Professions, Gold tabs | ✓ | ✓ |
 | Tooltip lines, nudges, waypoints on click | ✓ | ✓ |
+| Auction house prices: in tooltips, the Market tab, your AI's answers | | ✓ |
 | Chat: ask anything about your character | | ✓ |
 | "Break it down" on quests, items, trainers and merchants | | ✓ |
 | "Review my route": what to skip, and why | | ✓ |
@@ -185,12 +186,13 @@ Answers use your real character: your gear, quest log, talents, gold and where y
 Also in the panel:
 
 - **Professions:** what to do next for each profession, and when it's near its cap.
-- **Gold:** what came in and went out this session and today (and per hour), what's coming up (spells to train, repairs), and what your bags are worth at a vendor, and on the Auction House from Auctionator's last scan if you have Auctionator.
+- **Gold:** what came in and went out this session and today (and per hour), what's coming up (spells to train, repairs), and what your bags are worth at a vendor and on the Auction House (from your auction house's prices with the app, or Auctionator's last scan).
+- **Market** (with the app): search the auction house, a shopping list, deals, what your bags are worth, and **Upgrades for sale**: the gear on sale that's better for you, the biggest upgrades you can afford and the most upgrade for the gold.
 
 #### In the game's own windows
 
 - **Quest log:** Spellmind's mark on a quest's details. Hover for its level against yours, what's left, where it is and its rewards; click to have your AI break it down.
-- **Item tooltips:** better or worse than what you wear and by how much, whether you can use it, and what to do with it, with its vendor price.
+- **Item tooltips:** better or worse than what you wear and by how much, whether you can use it, and what to do with it, with its vendor price. With the app, its price on your auction house (the whole stack's with Shift).
 - **Quest rewards:** which reward to pick when you turn a quest in.
 - **Character sheet:** a dot on a slot that has a better item waiting in your bags.
 - **Merchant** and **class trainer:** what to sell, and what to train first.
@@ -205,7 +207,7 @@ A small toast by the minimap, never in combat and never a stream of them: spells
   <img src="docs/images/desktop-app.png" alt="The desktop app's window: connected to WoW, signed in with a ChatGPT plan, GPT-6 Luna at Medium thinking with web search on, and the addon up to date" width="420">
 </p>
 
-Pick your AI, its model and thinking level. It sits by the clock while you play, keeps the addon up to date and updates itself.
+Pick your AI, its model and thinking level. It sits by the clock while you play, keeps the addon up to date and updates itself. Its **Market** tab browses the auction house outside the game: any item's price over 30 days, deals, and a shopping list priced against what's listed now. Which auction house: found from Auctionator's last scan, or picked under **Auction house**.
 
 ## Your AI, your choice
 
@@ -251,6 +253,7 @@ Spellmind works alongside Questie and Auctionator, and uses their data when they
 - **Never sent:** your character's name, realm or guild, your account, other players' names or chat.
 - **Sent to your AI only, when you ask:** your question and the game data you allow (class, level, gear, quests, talents and so on; each part has a switch in Settings).
 - **To the Spellmind authors, only the ground you walk:** with the app, the squares you walk help build the shared roads every player's route follows. No times, no character, no account; a crossing is shared only once 2 players walked it. "Share the ground I walk" on the Route tab turns it off.
+- **To Forever AH (forever-ah.com), for auction house prices:** item numbers and which auction house, never your character or your questions. **Auction house → Off** in the app turns it off.
 - **No telemetry, no analytics.**
 
 The details are in [docs/privacy.md](docs/privacy.md).

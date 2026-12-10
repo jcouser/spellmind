@@ -32,7 +32,7 @@ Upload `Spellmind-<version>.zip` from the GitHub release, the same file, unchang
 
 ## Description
 
-As published (Markdown), 2026-11-14; the quest route added for 0.5.0 (2026-11-19) and described in full after its release (2026-11-20); class quests for 0.6.0; shared roads and a step per item for 0.6.5 (2026-11-21); the Linux app and "Check shared roads now" for 0.6.7 (2026-11-25); dungeons in Where next, dungeon quests kept for the run and the dimmed steps for 0.7.0 (2026-11-28); XP on the steps, the pace, Where next by XP an hour and the dungeon run for 0.8.0 (2026-11-29); zones ranked by XP volume and pace, the destination held, for 0.8.1 (2026-11-29); Fastest leveling and the learned pace for 0.9.0 (2026-11-30); web search for every AI for 0.9.1 (2026-12-01); a server's own search (Unsloth Studio) for 0.9.2 (2026-12-02); the plan of your next zones and fewer trips back for 0.10.0 (2026-12-03). Paste it into the project's description by hand. Keep it to what the addon does; anything that needs the app says so. The images come from this repository (raw.githubusercontent.com); renaming or moving one in docs/images breaks it here.
+As published (Markdown), 2026-11-14; the quest route added for 0.5.0 (2026-11-19) and described in full after its release (2026-11-20); class quests for 0.6.0; shared roads and a step per item for 0.6.5 (2026-11-21); the Linux app and "Check shared roads now" for 0.6.7 (2026-11-25); dungeons in Where next, dungeon quests kept for the run and the dimmed steps for 0.7.0 (2026-11-28); XP on the steps, the pace, Where next by XP an hour and the dungeon run for 0.8.0 (2026-11-29); zones ranked by XP volume and pace, the destination held, for 0.8.1 (2026-11-29); Fastest leveling and the learned pace for 0.9.0 (2026-11-30); web search for every AI for 0.9.1 (2026-12-01); a server's own search (Unsloth Studio) for 0.9.2 (2026-12-02); the plan of your next zones and fewer trips back for 0.10.0 (2026-12-03); auction house prices, the Market tab and Upgrades for sale for 0.11.0 (2026-12-10). Paste it into the project's description by hand. Keep it to what the addon does; anything that needs the app says so. The images come from this repository (raw.githubusercontent.com); renaming or moving one in docs/images breaks it here.
 
 > **Spellmind** is a companion for **WoW Forever** that knows your character as you play: your quests, gear, bags, talents, spells and professions. It plans your quest route on the roads players really walk, tells you what to do next, and with the free Spellmind app, it becomes an **AI chatbot** you can ask anything about your character, right in the game.
 >
@@ -105,7 +105,8 @@ As published (Markdown), 2026-11-14; the quest route added for 0.5.0 (2026-11-19
 > - **Talents:** what to spend your points on. Import your leveling guide from its link (your AI reads the page, so this one needs the app) and Spellmind follows its build: the next points to take, and when you're behind.
 > - **Spells:** what your trainer has for you now and what it costs, what comes at your next levels, and your imported guide's rotation.
 > - **Professions:** what to do next for each profession, and when it's near its cap.
-> - **Gold:** what came in and went out this session and today (and per hour), what's coming up (spells to train, repairs), and what your bags are worth at a vendor, and on the Auction House from Auctionator's last scan if you have Auctionator.
+> - **Gold:** what came in and went out this session and today (and per hour), what's coming up (spells to train, repairs), and what your bags are worth at a vendor and on the Auction House (from your auction house's prices with the app, or Auctionator's last scan).
+> - **Market** (with the app): search the auction house, a shopping list, deals, what your bags are worth, and **Upgrades for sale**: the gear on sale that's better for you, the biggest upgrades you can afford and the most upgrade for the gold.
 > - **Nudges** and **Settings:** what's waiting, and a switch for every part of Spellmind.
 >
 > ![The Quests tab: what's ready to turn in, with XP and distance](https://raw.githubusercontent.com/jcouser/spellmind/main/docs/images/quests-tab.png)
@@ -117,7 +118,7 @@ As published (Markdown), 2026-11-14; the quest route added for 0.5.0 (2026-11-19
 > ## In the game's own windows
 >
 > - **Quest log:** Spellmind's mark on a quest's details. Hover for its level against yours, what's left, where it is and its rewards.
-> - **Item tooltips:** a line or two: upgrade or not and by how much, whether you can use it, and what to do with it: sell it, with its vendor price ("sell: grey junk (12c each)"), take it to the Auction House, or keep it for your profession.
+> - **Item tooltips:** a line or two: upgrade or not and by how much, whether you can use it, and what to do with it: sell it, with its vendor price ("sell: grey junk (12c each)"), take it to the Auction House, or keep it for your profession. With the app, an **Auction** line: its price on your auction house (the whole stack's with Shift).
 > - **Quest rewards:** which reward to pick when you turn a quest in.
 > - **Character sheet:** a dot on a slot that has a better item waiting in your bags.
 > - **Merchant** and **class trainer:** what to sell, and what to train first.
@@ -171,7 +172,7 @@ As published (Markdown), 2026-11-14; the quest route added for 0.5.0 (2026-11-19
 > - **Advice only.** Spellmind never plays for you: it never sends input to the game, never clicks, casts, buys or equips. Waypoints are set only when you click **Go**.
 > - **The app reads only Spellmind's own signal strip** from the game's window, and never the game's memory.
 > - **Never sent anywhere:** your character's name, realm and guild, your account, other players' names or chat.
-> - **Your questions go only to the AI you chose,** only when you ask, with the game data you allow (a switch for each part in Settings). Nothing goes to the Spellmind authors but the ground you walk, for the shared roads (with the app; "Share the ground I walk" on the Route tab turns it off): no telemetry, no account.
+> - **Your questions go only to the AI you chose,** only when you ask, with the game data you allow (a switch for each part in Settings). Nothing goes to the Spellmind authors but the ground you walk, for the shared roads (with the app; "Share the ground I walk" on the Route tab turns it off): no telemetry, no account. For auction house prices, the app asks Forever AH (forever-ah.com) for item numbers only.
 >
 > ## Commands
 >

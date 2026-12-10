@@ -291,7 +291,7 @@ test('market: a question\'s items priced for the AI (matched in the app; only th
   assert.match(silk.house, /forever-ah\.com/, 'the real source, by name and address');
   assert.match(silk.note, /buying wants buyNowFrom/);
   // A price question leaves out what it doesn't need, so the bags fit.
-  const full = (await mk.forTurn({ state: { char: {}, bags: { items: [] }, world: { npcs: [] }, rep: {}, talents: {}, spells: {} } }, 'what can I buy silk for?')).state;
+  const full = (await mk.forTurn({ state: { char: {}, bags: { items: [] }, world: { npcs: [] }, rep: {}, talents: {}, spells: {}, quests: {} } }, 'what can I buy silk for?')).state;
   assert.deepEqual(Object.keys(full).sort(), ['bags', 'char', 'market']);
   // Forever AH slow: the cheapest listing from the last download.
   slow = true;

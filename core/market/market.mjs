@@ -481,9 +481,10 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
     const dealList = moneyish && deals && dealsKey === house.key ? deals.slice(0, 8).map(d => ({ name: d[6], price: gsc(d[1]), ...(d[4] === 'v' ? { vendorPays: gsc(d[2]) } : { worth: gsc(d[2]) }), count: d[3] })) : [];
     if (!items.length && !dealList.length) return g;
     // A question about prices: the parts it doesn't need left out, so the bags fit (seen in game,
-    // 2026-12-06: "what can I buy silk for" sent no bag items, the data at its limit).
-    const { world, rep, talents, spells, ...state } = isObj(g?.state) ? g.state : {};
-    const kept = moneyish ? state : { ...state, ...(world ? { world } : {}), ...(rep ? { rep } : {}), ...(talents ? { talents } : {}), ...(spells ? { spells } : {}) };
+    // 2026-12-06: "what can I buy silk for" sent no bag items, the data at its limit; 2026-12-10: still
+    // some cut, so the quest log too).
+    const { world, rep, talents, spells, quests, ...state } = isObj(g?.state) ? g.state : {};
+    const kept = moneyish ? state : { ...state, ...(world ? { world } : {}), ...(rep ? { rep } : {}), ...(talents ? { talents } : {}), ...(spells ? { spells } : {}), ...(quests ? { quests } : {}) };
     return { ...g, state: { ...kept, market: {
       // (seen: the AI cited "wowfah.com"; the real name and address)
       house: `the player's auction house: ${house.label}. Prices from Forever AH (forever-ah.com), from Blizzard's Battle.net API`,

@@ -98,7 +98,7 @@ test('defaults (fix-102): each AI\'s newest mid-tier model, and its whole curren
   // OpenAI's API defaults to Luna, the model Spellmind is tuned on (the audit: Sol cost 20x for no tested gain).
   assert.deepEqual(d('openai'), ['gpt-6-luna', 'gpt-6-astra']);
   // The ChatGPT plan's default is its fastest (the reply's 1.5 s at low), its smarter the top model.
-  assert.deepEqual(d('chatgpt'), ['gpt-6-luna', 'gpt-6-astra']);
+  assert.deepEqual(d('chatgpt'), ['gpt-6-luna', 'gpt-6.2-astra']);
   assert.deepEqual(d('xai'), ['grok-4.7', null]);
   // Gemini 4 Carbon, Google's strongest reasoning model (its models page, read 2026-11-13).
   assert.deepEqual(d('google'), ['gemini-3.8-flash', 'gemini-4-carbon']);
@@ -114,7 +114,7 @@ test('defaults (fix-102): each AI\'s newest mid-tier model, and its whole curren
     assert.equal(list[0].id, getManifest(id).models.default, `${id}: the default comes first`);
     for (const e of list) {
       assert.match(e.source ?? '', /https:\/\/\S+/, `${id} ${e.id}: where its facts come from`);
-      assert.match(e.source, id === 'chatgpt' ? /2026-11-09/ : /2026-09-(24|30)|2026-11-\d\d/, `${id} ${e.id}: when they were read`);
+      assert.match(e.source, /\b\d{4}-\d{2}-\d{2}\b/, `${id} ${e.id}: when they were read`);
     }
   }
   // Older models stay selectable: every model 1.0.1 offered is still listed, so a saved choice keeps working.

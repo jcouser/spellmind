@@ -41,6 +41,13 @@ test('the AI settings: the choices offered, and a change checked before it is sa
   assert.ok(c.efforts.includes(c.effort));
   assert.equal(c.search, true, 'web search on by default');
   assert.deepEqual(applyAI({ wow: 'x' }, { effort: 'low', search: false }), { ok: true, cfg: { wow: 'x', effort: 'low', search: 'off' } });
+  for (const model of ['gpt-6.2-sol', 'gpt-6.2-astra']) {
+    assert.ok(c.models.some(choice => choice.id === model));
+    const result = applyAI({ provider: 'chatgpt', model: 'gpt-6.1-sol' }, { model, effort: 'max' });
+    assert.equal(result.ok, true);
+    assert.equal(pickAI(result.cfg).model, model);
+    assert.equal(pickAI(result.cfg).effort, 'max');
+  }
   assert.equal(applyAI({}, { model: 'not-a-model' }).error, 'unknown_model');
   assert.equal(applyAI({}, { effort: 'ludicrous' }).error, 'unknown_effort');
   assert.equal(applyAI({}, { search: 'yes' }).error, 'bad_search');

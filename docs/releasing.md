@@ -20,9 +20,9 @@ One version number for both parts: `app/desktop/package.json`, the addon's `## V
 4. Read the draft on GitHub. Its notes start with the version's What's new entry (`tools/release-notes.mjs`); add anything else. Publish it.
    - Installed apps see it within 6 hours (or at once with **Check now**), and offer it.
    - Don't edit or replace a published release's files: installed apps check the installer against `latest.yml`.
-5. Upload the same `Spellmind-<v>.zip` to CurseForge ([curseforge.md](curseforge.md)).
+5. Nothing to upload to CurseForge: publishing runs [the curseforge workflow](../.github/workflows/curseforge.yml), which sends the release's own `Spellmind-<v>.zip` with its notes as the changelog ([curseforge.md](curseforge.md#files)). Check its run under Actions; the file shows on CurseForge once their moderation passes.
 
-A draft release is invisible to the app's updater and to "latest" links, so nothing reaches players until step 4.
+A draft release is invisible to the app's updater and to "latest" links, so nothing reaches players (the app's or CurseForge's) until step 4.
 
 ## Code signing: SignPath Foundation (free for open source)
 

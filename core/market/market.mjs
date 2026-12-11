@@ -22,6 +22,7 @@
 //   }
 //   setting(): 'auto' | 'all' | a house_key (number) | 'off'
 import fs from 'node:fs';
+import path from 'node:path';
 import { dealRows } from './browse.mjs';
 
 export const FAH = 'https://forever-ah.com';
@@ -43,6 +44,30 @@ export function within(ms, run) {
   let timer;
   const late = new Promise((_, no) => { timer = setTimeout(() => { ctl?.abort(); no(new Error('timeout')); }, ms); });
   return Promise.race([run(ctl?.signal), late]).finally(() => clearTimeout(timer));
+}
+// The addon's Prices.lua, written by the app: write(text) puts it in place (whole, through a temporary
+// file); keep(make) writes make() again when the file isn't what was written last. An addon update (CurseForge's)
+// puts the empty one from the zip back, and the game had no prices until the app's next full download,
+// hours later. Only a file this app wrote is kept, by its size and time (no read every few seconds).
+export function pricesFile(file, { log = () => {} } = {}) {
+  let written = null;
+  const stat = () => { try { const s = fs.statSync(file); return `${s.size}:${s.mtimeMs}`; } catch { return null; } };
+  function write(text) {
+    try {
+      if (!fs.existsSync(path.dirname(file))) return false;
+      const tmp = `${file}.${process.pid}.tmp`;
+      fs.writeFileSync(tmp, text);
+      fs.renameSync(tmp, file);
+      written = stat();
+      return true;
+    } catch (e) { log('market-write-failed', { code: e?.code || 'error' }); return false; }
+  }
+  function keep(make) {
+    if (!written || stat() === written) return false;
+    log('market-rewrite', {});
+    return write(make());
+  }
+  return { write, keep };
 }
 export const RETRY_MS = 5 * 60 * 1000; // a background job (deals, the whole house) that failed: again after this
 export const DEALS_MS = 60 * 60 * 1000; // the deals the addon's Market tab shows, this often

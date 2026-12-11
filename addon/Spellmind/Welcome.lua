@@ -262,6 +262,11 @@ WL.NEWS = {
 			"A quest 3 or more levels above you comes last on the route, marked \"hard for now\".",
 			"The app has a Market tab too: search any item, its price over 30 days, deals, and a shopping list priced against what's listed now.",
 		} },
+	{ version = "0.11.1",
+		changes = {
+			"Two more ChatGPT plan models: GPT-6.2 Sol and GPT-6.2 Astra, in the app's AI settings.",
+			"Auction prices stay in your tooltips after a CurseForge update: the app puts them back right away, instead of a few hours later.",
+		} },
 }
 
 -- What each news's "Try it now" does: the route on, and its tab.

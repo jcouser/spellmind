@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createMarket, REFRESH_MS } from '../../core/market/market.mjs';
+import { createMarket, pricesFile, REFRESH_MS } from '../../core/market/market.mjs';
 
 const HOUSES = [
   { house_key: 17, region: 'us', house_id: 0, name: 'All Auction Houses', house_type: 'unified' },
@@ -336,4 +336,30 @@ test('market: an older saved price list (no cheapest listings) is used while a f
   t += RETRY_MS + 1;
   assert.equal(await mk.updateFull(), true, 'downloaded again soon');
   assert.equal(pages.length, 1);
+});
+
+test('market: Prices.lua put back empty by an addon update (CurseForge\'s) is written again; one never written is left alone', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'spellmind-prices-'));
+  const file = path.join(dir, 'Prices.lua');
+  const logged = [];
+  const p = pricesFile(file, { log: (k) => logged.push(k) });
+  fs.writeFileSync(file, 'SpellmindPricesData = nil\n');
+  let made = 0;
+  const make = () => { made++; return 'SpellmindPricesData = { stamp = 2 }\n'; };
+  assert.equal(p.keep(make), false, 'not written by this app yet: the addon\'s own');
+  assert.equal(p.write('SpellmindPricesData = { stamp = 1 }\n'), true);
+  assert.equal(p.keep(make), false, 'as written');
+  assert.equal(made, 0, 'nothing made while the file is as written');
+  // The update: the zip's empty one.
+  fs.writeFileSync(file, '-- Spellmind\nSpellmindPricesData = nil\n');
+  assert.equal(p.keep(make), true);
+  assert.equal(fs.readFileSync(file, 'utf8'), 'SpellmindPricesData = { stamp = 2 }\n');
+  assert.deepEqual(logged, ['market-rewrite']);
+  assert.equal(p.keep(make), false, 'once');
+  // Gone (the addon folder removed and installed again): written again too; no folder, nothing written.
+  fs.rmSync(file);
+  assert.equal(p.keep(make), true);
+  assert.ok(fs.existsSync(file));
+  assert.equal(pricesFile(path.join(dir, 'none', 'Prices.lua')).write('x'), false);
+  assert.deepEqual(fs.readdirSync(dir), ['Prices.lua'], 'no temporary file left');
 });

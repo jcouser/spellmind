@@ -16,7 +16,7 @@ import { loadManifests, createProvider, manifestFor, effortLevels, nearestEffort
 import { createKeyStore } from '../ai/security/keystore.mjs';
 import { createEgress } from '../ai/security/egress.mjs';
 import { createWebSearch, searchHosts, ENGINES, DEFAULT_ENGINE } from '../ai/search/web.mjs';
-import { createMarket, MARKET_HOSTS, REFRESH_MS } from '../market/market.mjs';
+import { createMarket, pricesFile, MARKET_HOSTS, REFRESH_MS } from '../market/market.mjs';
 import { gameState } from '../link/charstate.mjs';
 import { createSignIns } from '../ai/signin/index.mjs';
 import { createService } from '../link/service.mjs';
@@ -167,6 +167,7 @@ export function startSpellmind({ dataDir: DATA, cfg = {}, over = {}, onEvent = (
   let pricesTimer = null;
   const pricesNow = async () => {
     pricesTimer = null;
+    pricesKept();
     const c = svc.charState?.tokens?.[svc.state?.lastToken];
     if (!c) return;
     const changed = await market.update({ state: gameState(c) });
@@ -176,15 +177,11 @@ export function startSpellmind({ dataDir: DATA, cfg = {}, over = {}, onEvent = (
     // The whole house, for loot and the rest (read by the game at login and /reload).
     if (await market.updateFull()) writePrices();
   };
-  function writePrices() {
-    const file = path.join(addonsDir, 'Spellmind', 'Prices.lua');
-    try {
-      if (!fs.existsSync(path.dirname(file))) return;
-      const tmp = `${file}.${process.pid}.tmp`;
-      fs.writeFileSync(tmp, market.pricesLua());
-      fs.renameSync(tmp, file);
-    } catch (e) { log('market-write-failed', { code: e?.code || 'error' }); }
-  }
+  const prices = pricesFile(path.join(addonsDir, 'Spellmind', 'Prices.lua'), { log });
+  function writePrices() { prices.write(market.pricesLua()); }
+  // An addon update put the empty one back: written again, before the game reads it if WoW isn't
+  // running yet (the game starting, the hourly check), or the Market tab offers a reload.
+  function pricesKept() { prices.keep(() => market.pricesLua()); }
   // Off: the file's prices go too.
   if (ahSetting() === 'off') writePrices();
   function pricesSoon() { if (!pricesTimer && ahSetting() !== 'off') pricesTimer = setTimeout(() => { pricesNow().catch(() => {}); }, 5000); }
@@ -205,7 +202,7 @@ export function startSpellmind({ dataDir: DATA, cfg = {}, over = {}, onEvent = (
     onPayload: ({ text }) => svc.handlePayload(text),
     // The game: running, launched, absent or exited (the helper's words). Closed, its link is gone with it
     // (the audit: "Linked (3 h ago)" stayed green after WoW closed).
-    onGame: ({ state }) => { st.wow = state; if (state === 'exited' || state === 'absent') st.hello = null; emit('wow', { state }); },
+    onGame: ({ state }) => { st.wow = state; if (state === 'running' || state === 'launched') pricesKept(); if (state === 'exited' || state === 'absent') st.hello = null; emit('wow', { state }); },
     onError: (e) => { const s = String(e?.message || e?.kind || e); if (s !== lastErr) { lastErr = s; emit('reading-error', { error: s }); } },
     // The screen-reading helper up (connected) or gone.
     onStatus: (s) => {

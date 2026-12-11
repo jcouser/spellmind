@@ -240,6 +240,13 @@ export const NEWS = Object.freeze([
       'The app has a Market tab too: search any item, its price over 30 days, deals, and a shopping list priced against what\'s listed now.',
     ]),
   }),
+  Object.freeze({
+    version: '0.11.1',
+    changes: Object.freeze([
+      'Two more ChatGPT plan models: GPT-6.2 Sol and GPT-6.2 Astra, in the app\'s AI settings.',
+      'Auction prices stay in your tooltips after a CurseForge update: the app puts them back right away, instead of a few hours later.',
+    ]),
+  }),
 ]);
 
 const parts = (v) => String(v ?? '').split('.').map((n) => parseInt(n, 10) || 0);

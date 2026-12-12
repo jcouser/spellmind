@@ -4464,13 +4464,77 @@ RT.AHEAD = 0.35 -- radians either side of straight on: the arrow goes green
 -- on Redridge's map, while "done here" drew a clear path): { minutes, how, leg, land } from RT.Travel,
 -- kept a few seconds per target so the arrow's ticks don't work it out again each time.
 RT.WAY_KEEP = 5
+
+-- Work spread over frames (issue #2, 2026-12-03: "the game is stuttering ... once in 5 seconds ticks",
+-- only with the route on: the ways below, each worked out again in one frame as it turned 5 seconds
+-- old, the trail's search over thousands of squares among them). RT.Later(slot, make, done) runs make()
+-- in a coroutine, at most RT.JOB_MS a frame, then done(its result); the searches give way through
+-- RT.Pause (Ground.Way). Nothing between a job and RT.Pause may be a pcall: Lua 5.1 can't yield
+-- across one.
+RT.JOB_MS = 3
+RT.JOB_STEPS = 400 -- squares a frame without the game's clock (debugprofilestop)
+RT.PAUSE_EVERY = 50 -- squares between looks at the clock
+local jobs, slice = {}, nil
+local function Clock() local f = rawget(_G, "debugprofilestop"); return type(f) == "function" and f() or nil end
+local function Over() local c = slice.clock and Clock(); return (c and c >= slice.stop) or (not slice.clock and slice.n >= RT.JOB_STEPS) end
+function RT.Pause()
+	if not slice then return end
+	slice.n = slice.n + 1
+	if slice.n % RT.PAUSE_EVERY == 0 and Over() then coroutine.yield() end
+end
+local jobFrame
+function RT.RunJobs()
+	local now = Clock()
+	slice = { clock = now ~= nil, stop = (now or 0) + RT.JOB_MS, n = 0 }
+	while jobs[1] do
+		local j = jobs[1]
+		local ok, res = coroutine.resume(j.co)
+		if coroutine.status(j.co) == "dead" then
+			table.remove(jobs, 1)
+			if ok then pcall(j.done, res) end
+		end
+		if Over() then break end
+	end
+	slice = nil
+	if not jobs[1] and jobFrame then jobFrame:Hide() end
+end
+function RT.Later(slot, make, done)
+	for _, j in ipairs(jobs) do if j.slot == slot then return end end
+	jobs[#jobs + 1] = { slot = slot, co = coroutine.create(make), done = done }
+	if not jobFrame and CreateFrame then
+		jobFrame = CreateFrame("Frame")
+		jobFrame:SetScript("OnUpdate", function() RT.RunJobs() end)
+	end
+	if jobFrame then jobFrame:Show() end
+end
+function RT.Jobs() return #jobs end
+
+-- A way kept a few seconds per target, in R[slot] = { key, at, from, [field] = the way }: a new target
+-- worked out at once; the same one, RT.WAY_KEEP on, again in the background (the old way shown
+-- meanwhile), and not at all while the player stands where it was worked out from.
+RT.WAY_STILL = 3 -- yards
+local function Kept(slot, field, key, make)
+	local c = R[slot]
+	if c and c.key == key then
+		if GetTime() - c.at < RT.WAY_KEEP or RT.OnTaxi() then return c[field] end
+		local me = RT.PlayerWorld()
+		if me and c.from and me.c == c.from.c and Dist(me, c.from) < RT.WAY_STILL then c.at = GetTime(); return c[field] end
+		RT.Later(slot, function() return { from = RT.PlayerWorld(), value = make() } end, function(res)
+			if R[slot] and R[slot].key == key then R[slot] = { key = key, at = GetTime(), from = res.from, [field] = res.value } end
+		end)
+		return c[field]
+	end
+	local from = RT.PlayerWorld()
+	local value = make()
+	R[slot] = { key = key, at = GetTime(), from = from, [field] = value }
+	return value
+end
+
 function RT.WayTo(key, target)
-	local c = R.routeWay
-	if c and c.key == key and (GetTime() - c.at < RT.WAY_KEEP or RT.OnTaxi()) then return c.way end
-	local me = RT.PlayerWorld()
-	local way = me and target and RT.Travel(me, target, RT.Speed()) or nil
-	R.routeWay = { key = key, at = GetTime(), way = way }
-	return way
+	return Kept("routeWay", "way", key, function()
+		local me = RT.PlayerWorld()
+		return me and target and RT.Travel(me, target, RT.Speed()) or nil
+	end)
 end
 
 -- "south-west": the way from the player to a world spot (x north, y west).
@@ -5968,9 +6032,7 @@ end
 
 -- Planned from where the player stands, kept a few seconds per target (the arrow asks many times a
 -- second; as the player goes, the next plan starts where they are, so the legs advance).
-function RT.PlanTo(key, to, destTip, destZone)
-	local c = R.routePlan
-	if c and c.key == key and (GetTime() - c.at < RT.WAY_KEEP or RT.OnTaxi()) then return c.legs end
+local function PlanNow(to, destTip, destZone)
 	local here = RT.Here()
 	local legs
 	local land = RT.Landing()
@@ -5985,8 +6047,10 @@ function RT.PlanTo(key, to, destTip, destZone)
 		local path = RT.Plan({ map = here.map, x = here.x, y = here.y }, to, RT.Speed())
 		if path then legs = RT.PlanLegs(path, destTip, destZone) end
 	end
-	R.routePlan = { key = key, at = GetTime(), legs = legs }
 	return legs
+end
+function RT.PlanTo(key, to, destTip, destZone)
+	return Kept("routePlan", "legs", key, function() return PlanNow(to, destTip, destZone) end)
 end
 
 -- The arrow's target for planned legs: the first, with the second as "then …".
@@ -6082,12 +6146,10 @@ function RT.TrailBetween(a, b) return ns.Ground.Way(a, b) end
 
 -- The trail from where the player stands to a world spot, kept a few seconds per target.
 function RT.TrailTo(key, target)
-	local c = R.routeTrailWay
-	if c and c.key == key and (GetTime() - c.at < RT.WAY_KEEP or RT.OnTaxi()) then return c.path end
-	local me = RT.PlayerWorld()
-	local path = me and target and RT.TrailBetween(me, target) or nil
-	R.routeTrailWay = { key = key, at = GetTime(), path = path }
-	return path
+	return Kept("routeTrailWay", "path", key, function()
+		local me = RT.PlayerWorld()
+		return me and target and RT.TrailBetween(me, target) or nil
+	end)
 end
 
 -- A way's points still ahead of the player (world spots, the target last): from the nearest of its own

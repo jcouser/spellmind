@@ -431,12 +431,15 @@ function G.Way(a, b)
 		for _, s in ipairs(starts) do g[s[1]] = s[2] * R.OFF_TRAIL; Push(heap, s[1], g[s[1]] + H(s[1])) end
 		local best, bestCost
 		local steps = 0
+		-- In the background (Route.lua RT.Later): a frame's share at a time.
+		local pause = R.Pause
 		while true do
 			local u = Pop(heap)
 			if not u then break end
 			if not done[u] then
 				done[u] = true
 				steps = steps + 1
+				if pause then pause() end
 				if steps > R.TRAIL_EXPAND then break end
 				local off = Leave(u)
 				if off then

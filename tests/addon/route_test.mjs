@@ -3561,3 +3561,44 @@ test('a stop with one quest\'s items: no names under its line; quests named once
   const two = vm.evaluate(`NS.Route.GroupNames({ kind = "do", goals = { ${g(1, 'Uncovering the Past', 1)}, ${g(1, 'Uncovering the Past', 2)}, ${g(2, "Ormer's Revenge", 'nil')} } })`);
   assert.equal(two, "Uncovering the Past, Ormer's Revenge");
 });
+
+test('the way along the trail, worked out again in the background a frame\'s share at a time, not in one frame every 5 seconds; not at all standing still (issue #2: the game stuttered every 5 seconds with the route on)', () => {
+  const vm = session();
+  vm.slash('route');
+  const pts = [];
+  for (let y = 40; y <= 60; y += 0.5) pts.push([0.40, y / 100]);
+  for (let x = 40; x >= 20; x -= 0.5) pts.push([x / 100, 0.60]);
+  for (let y = 60; y >= 21; y -= 0.5) pts.push([0.20, y / 100]);
+  WALK(vm, pts);
+  vm.run('STUB.player.resting = true; STUB.player.x, STUB.player.y = 0.40, 0.40; NS.R.routeTrailWay = nil; NS.R.routeTrailAt = nil');
+  const c = vm.json('NS.Route.Current()');
+  vm.run(`TARGET = NS.Route.World(1432, ${c.x}, ${c.y}); P1 = NS.Route.TrailTo("t", TARGET)`);
+  assert.equal(vm.evaluate('type(P1)'), 'table', 'a new target: worked out at once');
+  assert.equal(vm.num('NS.Route.Jobs()'), 0);
+  // 6 seconds on, standing where it was worked out: kept, nothing searched.
+  vm.run('STUB.now = STUB.now + 6');
+  assert.equal(vm.evaluate('NS.Route.TrailTo("t", TARGET) == P1'), 'true');
+  assert.equal(vm.num('NS.Route.Jobs()'), 0, 'standing still: no search');
+  assert.ok(vm.num('GetTime() - NS.R.routeTrailWay.at') < 1, 'kept as fresh');
+  // Walked down the trail, 6 seconds on: the old way still shown, the new one searched in the background.
+  vm.run('STUB.player.x, STUB.player.y = 0.40, 0.55; STUB.now = STUB.now + 6');
+  assert.equal(vm.evaluate('NS.Route.TrailTo("t", TARGET) == P1'), 'true', 'the old way meanwhile');
+  assert.equal(vm.evaluate('NS.Route.TrailTo("t", TARGET) == P1'), 'true');
+  assert.equal(vm.num('NS.Route.Jobs()'), 1, 'one search, however often asked');
+  // A few squares a frame: it takes several frames, and finds what one search at once finds.
+  vm.run('NS.Route.JOB_STEPS, NS.Route.PAUSE_EVERY = 5, 1; FRAMES = 0; while NS.Route.Jobs() > 0 and FRAMES < 5000 do NS.Route.RunJobs(); FRAMES = FRAMES + 1 end');
+  assert.ok(vm.num('FRAMES') > 1, 'spread over frames');
+  assert.equal(vm.num('NS.Route.Jobs()'), 0);
+  const fresh = vm.json('NS.R.routeTrailWay.path');
+  assert.ok(fresh && vm.evaluate('NS.R.routeTrailWay.path ~= P1') === 'true', 'the new way in place');
+  assert.deepEqual(fresh, vm.json('NS.Route.TrailBetween(NS.Route.PlayerWorld(), TARGET)'), 'the same way as a search at once');
+  assert.ok(vm.num('GetTime() - NS.R.routeTrailWay.at') < 1);
+  // The game's clock (debugprofilestop): a frame's few milliseconds, then the next frame.
+  vm.run('debugprofilestop = function() return os.clock() * 1000 end; NS.Route.JOB_MS = 0; STUB.player.y = 0.58; STUB.now = STUB.now + 6; NS.Route.TrailTo("t", TARGET)');
+  vm.run('FRAMES = 0; while NS.Route.Jobs() > 0 and FRAMES < 5000 do NS.Route.RunJobs(); FRAMES = FRAMES + 1 end');
+  assert.ok(vm.num('FRAMES') > 1, 'stopped when the frame\'s time was up');
+  // The route's next step (another target): at once again.
+  vm.run('P2 = NS.Route.TrailTo("u", TARGET)');
+  assert.equal(vm.evaluate('type(P2)'), 'table');
+  assert.equal(vm.num('NS.Route.Jobs()'), 0);
+});

@@ -271,6 +271,10 @@ WL.NEWS = {
 		changes = {
 			"No more stutter every few seconds with the route on: the way to your next step is worked out again in the background, a little each frame, and not at all while you stand still.",
 		} },
+	{ version = "0.11.3",
+		changes = {
+			"Other has a Max tokens setting in the app: a thinking model on your own computer (Qwen, DeepSeek R1 and the like) needs 4000 or more, or its whole answer goes to thinking and comes back empty. It gets more time to write too.",
+		} },
 }
 
 -- What each news's "Try it now" does: the route on, and its tab.

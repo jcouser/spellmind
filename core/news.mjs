@@ -247,6 +247,12 @@ export const NEWS = Object.freeze([
       'Auction prices stay in your tooltips after a CurseForge update: the app puts them back right away, instead of a few hours later.',
     ]),
   }),
+  Object.freeze({
+    version: '0.11.2',
+    changes: Object.freeze([
+      'No more stutter every few seconds with the route on: the way to your next step is worked out again in the background, a little each frame, and not at all while you stand still.',
+    ]),
+  }),
 ]);
 
 const parts = (v) => String(v ?? '').split('.').map((n) => parseInt(n, 10) || 0);

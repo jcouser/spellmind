@@ -337,3 +337,19 @@ test('a redirect from the service is never followed (the key never goes to anoth
     assert.equal(mock.requests.length, 1);
   } finally { await mock.close(); }
 });
+
+test('Other\'s max tokens (issue #4: a thinking model at home spent all 1,200 thinking): the player\'s own reply room, in bounds; the run\'s time grows with it', async () => {
+  const { customMaxTokens, customRunMs, CUSTOM_RUN_MAX_MS, DEFAULT_TIMEOUTS } = await import('../../core/ai/providers/index.mjs');
+  const t = getManifest(CUSTOM_ID);
+  const at = (maxTokens) => customManifest(t, { baseUrl: 'http://127.0.0.1:8888/v1', model: 'Qwen4-35B-A3B', maxTokens });
+  assert.equal(at(undefined).limits.maxOutputTokens, 1200, 'the usual');
+  assert.equal(at(4000).limits.maxOutputTokens, 4000);
+  assert.equal(at('6000').limits.maxOutputTokens, 6000, 'as typed');
+  for (const bad of [100, 70000, 4000.5, 'lots', '4,000', -1, null]) assert.equal(at(bad).limits.maxOutputTokens, 1200, String(bad));
+  assert.equal(at(4000).limits.testMaxTokens, t.limits.testMaxTokens, 'the connection test stays small');
+  assert.equal(customMaxTokens('  8192 '), 8192);
+  assert.equal(customRunMs(1200), DEFAULT_TIMEOUTS.runMs, 'never less than the usual 3 minutes');
+  assert.equal(customRunMs(6000), 240000, 'about 25 tokens a second');
+  assert.equal(customRunMs(65536), CUSTOM_RUN_MAX_MS, 'held under the game\'s 5 minutes');
+  assert.ok(CUSTOM_RUN_MAX_MS < 300000);
+});

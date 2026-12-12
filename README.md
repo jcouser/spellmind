@@ -215,7 +215,7 @@ The app talks to the AI you pick. You pay that AI (or use a plan you already hav
 
 - **ChatGPT plan** (Plus or Pro): sign in in your browser, no API key.
 - **An API key** for Claude (Anthropic), ChatGPT (OpenAI), Grok (xAI) or Gemini (Google).
-- **Other:** any OpenAI-compatible service, such as OpenRouter or Groq, or a model on your own computer with Ollama or LM Studio.
+- **Other:** any OpenAI-compatible service, such as OpenRouter or Groq, or a model on your own computer with Ollama or LM Studio. A thinking model (Qwen, DeepSeek R1 and the like) needs more room than the usual 1,200 tokens for its answer: set **Max tokens** to 4000 or more.
 
 Keys and sign-ins stay in Windows' Credential Manager on your PC (on Linux, your desktop's keyring). The game never sees them.
 

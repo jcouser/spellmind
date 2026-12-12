@@ -556,7 +556,7 @@ const CALLS = {
         if (r.response !== 0) return { ok: false, error: 'cancelled' };
       }
     }
-    const r = await aiSetup.connectCustom(readConfig(DATA), { baseUrl: String(p?.baseUrl || ''), model: String(p?.model || '') }, key);
+    const r = await aiSetup.connectCustom(readConfig(DATA), { baseUrl: String(p?.baseUrl || ''), model: String(p?.model || ''), maxTokens: String(p?.maxTokens ?? '').slice(0, 12) }, key);
     if (!r.ok) return r;
     await useCfg(r.cfg, `Connected to ${r.cfg.custom.model} at ${new URL(r.cfg.custom.baseUrl).host}.`);
     return { ok: true };

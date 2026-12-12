@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { loadManifests, createProvider, manifestFor, effortLevels, nearestEffort } from '../ai/providers/index.mjs';
+import { loadManifests, createProvider, manifestFor, effortLevels, nearestEffort, customRunMs } from '../ai/providers/index.mjs';
 import { createKeyStore } from '../ai/security/keystore.mjs';
 import { createEgress } from '../ai/security/egress.mjs';
 import { createWebSearch, searchHosts, ENGINES, DEFAULT_ENGINE } from '../ai/search/web.mjs';
@@ -104,7 +104,8 @@ export function startSpellmind({ dataDir: DATA, cfg = {}, over = {}, onEvent = (
   // Other's key goes only to the host it was given for (cfg.custom.keyHost, core/app/ai.mjs).
   const customKeyOK = () => !m.custom || (cfg.custom?.keyHost && cfg.custom.keyHost === new URL(m.baseUrl).host);
   // A model on this computer may load from disk first: 3 minutes for its first word, not 1 (the audit).
-  const timeouts = m.local ? { firstTokenMs: 180000 } : {};
+  // Other with a bigger reply room (issue #4, a thinking model at home): more time for it to be written.
+  const timeouts = { ...(m.local ? { firstTokenMs: 180000 } : {}), ...(m.custom ? { runMs: customRunMs(m.limits.maxOutputTokens) } : {}) };
   const provider = createProvider(m, { getKey: async () => (session ? session.credentials() : (customKeyOK() ? keystore.get(m.id) : null)), fetch: egress.fetch, timeouts });
   // The log (the security review: one file that grew forever, unscrubbed, with the link's session
   // token and nonce): core/log.mjs's, a file a day in <data>/logs kept 7 days, every line through the

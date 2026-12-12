@@ -15,7 +15,7 @@
 //     connectCustom(cfg, { baseUrl, model }, keyText|null) → { ok, cfg } | { ok: false, error, detail, models? }
 //     choose(cfg, id) → { ok, cfg } | { ok: false, error }
 //   }
-import { createProvider, customManifest, checkCustomUrl, CUSTOM_MODEL_RE, modelAvailable, isSignIn, userLine } from '../ai/providers/index.mjs';
+import { createProvider, customManifest, checkCustomUrl, CUSTOM_MODEL_RE, CUSTOM_MAX_TOKENS, customMaxTokens, modelAvailable, isSignIn, userLine } from '../ai/providers/index.mjs';
 import { pasteShape } from '../ai/providers/keytext.mjs';
 
 const kindOf = (m) => (m.custom ? 'custom' : isSignIn(m) ? 'signin' : 'key');
@@ -64,7 +64,7 @@ export function createAISetup({ manifests, keystore, signInFor = () => null, fet
         current: m.id === current,
         keyExample: m.keyExample || null,
         keysUrl: m.links?.keys || null,
-        ...(m.custom && cfg.custom ? { custom: { baseUrl: cfg.custom.baseUrl, model: cfg.custom.model, ...(cfg.custom.keyHost ? { keyHost: cfg.custom.keyHost } : {}) } } : {}),
+        ...(m.custom && cfg.custom ? { custom: { baseUrl: cfg.custom.baseUrl, model: cfg.custom.model, ...(cfg.custom.keyHost ? { keyHost: cfg.custom.keyHost } : {}), ...(customMaxTokens(cfg.custom.maxTokens) ? { maxTokens: cfg.custom.maxTokens } : {}) } } : {}),
       });
     }
     return out;
@@ -106,7 +106,7 @@ export function createAISetup({ manifests, keystore, signInFor = () => null, fet
     return { ok: true };
   }
 
-  async function connectCustom(cfg = {}, { baseUrl, model } = {}, keyText = null) {
+  async function connectCustom(cfg = {}, { baseUrl, model, maxTokens } = {}, keyText = null) {
     if (!template) return { ok: false, error: 'unsupported' };
     const c = checkCustomUrl(baseUrl);
     if (!c.ok) {
@@ -123,7 +123,10 @@ export function createAISetup({ manifests, keystore, signInFor = () => null, fet
     }
     const id = typeof model === 'string' ? model.trim() : '';
     if (!CUSTOM_MODEL_RE.test(id)) return { ok: false, error: 'bad_model', detail: 'Type the model\'s name as the service writes it (like llama3.3 or openai/gpt-oss-120b).' };
-    const m = customManifest(template, { baseUrl: c.baseUrl, model: id });
+    // Max tokens: empty for the usual 1,200.
+    const room = maxTokens == null || String(maxTokens).trim() === '' ? null : customMaxTokens(maxTokens);
+    if (maxTokens != null && String(maxTokens).trim() !== '' && !room) return { ok: false, error: 'bad_max_tokens', detail: `Max tokens: a whole number from ${CUSTOM_MAX_TOKENS.min} to ${CUSTOM_MAX_TOKENS.max.toLocaleString('en-US')}, or empty for 1,200.` };
+    const m = customManifest(template, { baseUrl: c.baseUrl, model: id, ...(room ? { maxTokens: room } : {}) });
     if (!m) return { ok: false, error: 'bad_settings', detail: 'Those settings didn\'t make a working connection.' };
     // An optional key, from the window's field: any key-looking text (services' keys have many shapes).
     let key = null;
@@ -147,7 +150,7 @@ export function createAISetup({ manifests, keystore, signInFor = () => null, fet
     let keyHost = cfg.custom?.keyHost || null;
     if (key) { await keystore.set(m.id, key); keyHost = newHost; }
     else if (oldHost !== newHost || keyHost !== newHost) { await keystore.delete(m.id); keyHost = null; }
-    return { ok: true, cfg: switchTo({ ...cfg, custom: { baseUrl: c.baseUrl, model: id, ...(keyHost ? { keyHost } : {}) } }, m) };
+    return { ok: true, cfg: switchTo({ ...cfg, custom: { baseUrl: c.baseUrl, model: id, ...(keyHost ? { keyHost } : {}), ...(room ? { maxTokens: room } : {}) } }, m) };
   }
 
   // Other, undone: its key gone, its address and model forgotten; the ChatGPT plan answers if Other did.

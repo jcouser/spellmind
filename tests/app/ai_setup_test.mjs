@@ -104,6 +104,16 @@ test('Other: an address and model checked, tested, kept; a model the service doe
   assert.equal(withKey.ok, true);
   assert.equal(store.get('custom'), 'sk-or-v1-' + 'b'.repeat(64));
   assert.equal((await setup.connectCustom({}, { baseUrl: 'https://openrouter.ai/api/v1', model: 'llama3.3' }, 'two words')).error, 'not_a_key');
+  // Max tokens (issue #4): kept with the rest, in bounds; empty for the usual.
+  const room = await setup.connectCustom({}, { baseUrl: 'http://localhost:11434/v1', model: 'llama3.3', maxTokens: '4000' });
+  assert.equal(room.ok, true);
+  assert.equal(room.cfg.custom.maxTokens, 4000);
+  assert.equal((await setup.list(room.cfg)).find(a => a.kind === 'custom').custom.maxTokens, 4000, 'shown in the window');
+  const bad = await setup.connectCustom({}, { baseUrl: 'http://localhost:11434/v1', model: 'llama3.3', maxTokens: 'lots' });
+  assert.equal(bad.error, 'bad_max_tokens');
+  assert.match(bad.detail, /256 to 65,536/);
+  const none = await setup.connectCustom(room.cfg, { baseUrl: 'http://localhost:11434/v1', model: 'llama3.3', maxTokens: ' ' });
+  assert.equal(none.cfg.custom.maxTokens, undefined, 'emptied: the usual again');
 });
 
 test('switching: only to an AI that\'s set up; its own model and a thinking level it has', async () => {

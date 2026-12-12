@@ -197,10 +197,11 @@ function draw(s) {
     if (c) {
       let host = c.baseUrl;
       try { host = new URL(c.baseUrl).host; } catch { /* as written */ }
-      $('customState').textContent = `Connected to ${c.model} at ${host}${c.keyHost ? ', key saved' : ''}.`;
+      $('customState').textContent = `Connected to ${c.model} at ${host}${c.keyHost ? ', key saved' : ''}${c.maxTokens ? `, max tokens ${c.maxTokens}` : ''}.`;
       if (document.activeElement?.tagName !== 'INPUT') {
         if (!$('customUrl').value) $('customUrl').value = c.baseUrl || '';
         if (!$('customModel').value) $('customModel').value = c.model || '';
+        if (!$('customMaxTokens').value && c.maxTokens) $('customMaxTokens').value = String(c.maxTokens);
       }
     }
   }
@@ -392,7 +393,7 @@ $('keyInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') saveKe
 $('removeKey').addEventListener('click', () => act($('removeKey'), () => sm.removeKey(viewing), 'Key removed.', { box: 'keyErr' }));
 $('openKeys').addEventListener('click', () => act(null, () => sm.openKeysPage(viewing)));
 $('connectCustom').addEventListener('click', () => act($('connectCustom'),
-  () => { const key = $('customKey').value; $('customKey').value = ''; return sm.connectCustom({ baseUrl: $('customUrl').value, model: $('customModel').value, key }); },
+  () => { const key = $('customKey').value; $('customKey').value = ''; return sm.connectCustom({ baseUrl: $('customUrl').value, model: $('customModel').value, maxTokens: $('customMaxTokens').value, key }); },
   'Connected and working.', { box: 'customErr', busyText: 'Testing…' }));
 $('disconnectCustom').addEventListener('click', () => act($('disconnectCustom'), () => sm.disconnectCustom(), 'Disconnected.', { box: 'customErr' }));
 $('signOut').addEventListener('click', () => act($('signOut'), () => sm.signOut(), 'Signed out.', { box: 'planErr' }));

@@ -82,6 +82,19 @@ export const THINKING_READ_MS = 3000;
 const SHOW_READ_MAX = 2 * 1024 * 1024;
 /** A model id as the Other form takes it (an OpenAI-compatible service's own id: "openai/gpt-5-mini", "qwen3:8b"). */
 export const CUSTOM_MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$/;
+// Other's reply room (issue #4, 2026-12-11: a local thinking model, Qwen on Unsloth Studio, spent the
+// whole 1,200 tokens thinking and every answer came back empty): the player's own, in these bounds.
+export const CUSTOM_MAX_TOKENS = Object.freeze({ min: 256, max: 65536 });
+export function customMaxTokens(v) {
+  const n = typeof v === 'string' ? (/^\s*\d{1,6}\s*$/.test(v) ? Number(v) : NaN) : v;
+  return Number.isInteger(n) && n >= CUSTOM_MAX_TOKENS.min && n <= CUSTOM_MAX_TOKENS.max ? n : null;
+}
+// A request's longest run for that room: a model at home writes about 25 tokens a second, held under
+// the game's 5 minutes for an answer (Chat.lua C.EXPIRE); never less than the usual 3 minutes.
+export const CUSTOM_RUN_MAX_MS = 290000;
+export function customRunMs(maxTokens) {
+  return Math.min(CUSTOM_RUN_MAX_MS, Math.max(DEFAULT_TIMEOUTS.runMs, Math.ceil(maxTokens / 25) * 1000));
+}
 
 // The only request fields an effort level may set, per adapter (§7.4), as
 // dotted paths to scalar values: an effort map can't reach store,
@@ -480,6 +493,7 @@ export function customManifest(template, custom) {
     privacy: local && isObj(localPrivacy) ? { ...privacy, ...localPrivacy } : privacy,
     // A server at home costs nothing either (README: "Free"), though its messages leave this computer.
     priceSource: local || (c.lan === true && !cloud) ? 'free' : base.priceSource,
+    ...(customMaxTokens(custom.maxTokens) ? { limits: { ...base.limits, maxOutputTokens: customMaxTokens(custom.maxTokens) } } : {}),
     defaultRequestOptions: structuredClone(Object.hasOwn(CUSTOM_HOST_OPTIONS, c.host) ? CUSTOM_HOST_OPTIONS[c.host] : base.defaultRequestOptions),
   };
   return validateManifest(out).length ? null : deepFreeze(out);

@@ -108,3 +108,11 @@ test('the check\'s answer: "OK" and comments keep the draft; a lead-in line goes
   assert.equal(pickChecked(draft, `OK, Thor sells arrows at the inn in Sentinel Hill (52, 53), by the stairs.`).used, true, 'an answer starting "OK," is an answer');
   assert.equal(pickChecked(draft, 'x'.repeat(2000)).why, 'long');
 });
+
+test('Other with max tokens set (issue #4): every request asks for that room, not 1,200', async () => {
+  const { customManifest, getManifest, CUSTOM_ID } = await import('../../core/ai/providers/index.mjs');
+  const m = customManifest(getManifest(CUSTOM_ID), { baseUrl: 'http://127.0.0.1:8888/v1', model: 'Qwen4-35B-A3B', maxTokens: 4000 });
+  const r = rig('openai', [reply('Hello.'), reply('OK')], { m, model: 'Qwen4-35B-A3B', search: false });
+  await r.turn({ chatId: 'c1', text: 'hi', history: [], game: GAME, check: false });
+  assert.equal(r.calls[0].maxTokens, 4000);
+});

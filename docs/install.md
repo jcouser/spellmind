@@ -47,14 +47,14 @@ For WoW Forever running under Proton or Wine on a Linux desktop (first tried on 
 1. Download `Spellmind-<version>.AppImage` from the [releases page](https://github.com/jcouser/spellmind/releases/latest) and check it against `SHA256SUMS.txt` (`sha256sum Spellmind-*.AppImage`).
 2. Make it executable and run it: `chmod +x Spellmind-*.AppImage && ./Spellmind-*.AppImage`, or with your file manager (Properties, "Allow executing").
 3. It looks for WoW: Forever inside the prefixes Faugus, Steam, Lutris, Heroic and Bottles make. If it doesn't find yours, pick the `_forever_` folder inside your prefix's `drive_c`, for Faugus usually `~/Faugus/<name>/drive_c/Program Files (x86)/World of Warcraft/_forever_`.
-4. Set up your AI as on Windows. Keys and the ChatGPT sign-in go into your desktop's keyring (KWallet or GNOME Keyring).
+4. Set up your AI as on Windows. Keys and the ChatGPT sign-in go into your desktop's keyring (KWallet or GNOME Keyring). On SteamOS (Steam Deck) it's off at first, and the app says "no Secret Service is running" and keeps the key for that session only: turn on KDE Wallet in System Settings, then connect again.
 5. Start WoW. The app says "Connected to WoW" when it hears the addon.
 
 **What it needs:** `python3` (every gaming distro has it), and the game drawn through X11 or XWayland, which is how Proton runs games unless told otherwise.
 
 **If it can't see the game:**
 - "WoW is running with Wine's Wayland driver": the game is drawing straight to Wayland, where Spellmind can't read it yet. Turn that off in your launcher (`PROTON_ENABLE_WAYLAND=0`, or its Wayland option) and restart the game.
-- "Waiting for the WoW window": with WoW open, run `python3 ~/.config/spellmind/bin/capture_x11.py --list-windows` to see the windows Spellmind can see, and `--probe probe.png` to see what it reads (crop your character's name out before sharing it).
+- "Waiting for the WoW window": Spellmind knows the game's window by its title, its Proton window (Steam's, Faugus', umu's) or its Wow.exe. If it still waits, with WoW open, run `python3 ~/.config/spellmind/bin/capture_x11.py --list-windows` to see the windows Spellmind can see, and `--probe probe.png` to see what it reads (crop your character's name out before sharing it).
 - The AppImage doesn't start: on Ubuntu 24.04 and later, install `libfuse2t64`; if it then says the sandbox isn't configured, start it with `--no-sandbox`.
 
 **Closing the window** keeps Spellmind running in the background, talking to WoW. On GNOME there's no tray icon without an extension: start Spellmind again to open its window. Quit is in the tray menu.

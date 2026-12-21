@@ -123,7 +123,25 @@ class Window(unittest.TestCase):
     def test_not_a_browser_tab_or_the_launcher(self):
         self.assertFalse(cx.matches(["firefox", "Navigator"], "Quests - World of Warcraft - Wowhead"))
         self.assertFalse(cx.matches(["battle.net.exe"], "Battle.net"))
-        self.assertFalse(cx.matches(["steam_app_default"], ""))
+        self.assertFalse(cx.matches(["steam_app_2668489882"], "Battle.net"))
+        self.assertFalse(cx.matches(["steam_app_2668489882"], "", process="C:\\Program Files (x86)\\Battle.net\\Battle.net.exe"))
+        self.assertFalse(cx.matches(["firefox"], ""))
+
+    def test_proton_untitled_under_steam(self):
+        # Issue #5: Steam's Proton, Battle.net as a non-Steam game: the game's window has no title.
+        self.assertTrue(cx.matches(["steam_app_2668489882", "steam_app_2668489882"], ""))
+        self.assertTrue(cx.matches(["steam_app_2668489882"], " ", process="/usr/bin/some-other-namespace-process"))
+
+    def test_by_its_process(self):
+        wow = "Z:\\home\\me\\Games\\World of Warcraft\\_forever_\\Wow.exe -launcherlogin"
+        self.assertTrue(cx.matches(["steam_app_0"], "Some Title", process=wow))
+        self.assertTrue(cx.matches(["x"], "", process="Wow.exe"))
+        self.assertFalse(cx.matches(["steam_app_0"], "Battle.net", process='Battle.net.exe --exec="launch WoW"'))
+
+    def test_names_game(self):
+        self.assertTrue(cx.names_game("C:/Program Files (x86)/World of Warcraft/_forever_/Wow.exe -x"))
+        self.assertFalse(cx.names_game('Battle.net.exe --exec="launch WoW"'))
+        self.assertFalse(cx.names_game(""))
 
     def test_by_name_when_told(self):
         self.assertTrue(cx.matches(["x"], "My WoW Window", window_name="wow window"))

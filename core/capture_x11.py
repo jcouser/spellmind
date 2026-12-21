@@ -496,10 +496,8 @@ class GameTracker:
         return [ev]
 
 
-def proc_is_game(pid, expect, proc="/proc"):
-    """Does /proc say pid is the game? Its command line or name must contain `expect` (the
-    process name, or ".exe" when matching by title): a pid from another PID namespace
-    (Flatpak) could name an unrelated process here, and the bridge would watch the wrong one."""
+def proc_text(pid, proc="/proc"):
+    """A process's command line and name from /proc, as one line ("" when it can't be read)."""
     base = os.path.join(proc, str(int(pid)))
     text = ""
     for name in ("cmdline", "comm"):
@@ -508,7 +506,22 @@ def proc_is_game(pid, expect, proc="/proc"):
                 text += fh.read(4096).replace(b"\0", b" ").decode("utf-8", "replace") + " "
         except OSError:
             pass
-    return bool(text.strip()) and expect.lower() in text.lower()
+    return text.strip()
+
+
+def proc_is_game(pid, expect, proc="/proc"):
+    """Does /proc say pid is the game? Its command line or name must contain `expect` (the
+    process name, or ".exe" when matching by title): a pid from another PID namespace
+    (Flatpak) could name an unrelated process here, and the bridge would watch the wrong one."""
+    text = proc_text(pid, proc)
+    return bool(text) and expect.lower() in text.lower()
+
+
+def names_game(text, process_name="Wow"):
+    """Does a process's command line run <process_name>.exe itself (a path ending in it, not an argument such as
+    Battle.net's --exec="launch WoW")? (Pure, for tests.)"""
+    want = (process_name or "Wow").lower() + ".exe"
+    return any(part.split("/")[-1] == want for part in (text or "").lower().replace("\\", "/").split())
 
 
 def game_process_running(process_name="Wow", proc="/proc"):
@@ -757,6 +770,15 @@ def tree_list():
 
 def window_pid(w):
     """The game's pid from _NET_WM_PID (Wine sets it), if /proc confirms it; else None."""
+    pid = window_pid_raw(w)
+    if pid is None:
+        return None
+    expect = ".exe" if args.window_name else args.process_name
+    return pid if proc_is_game(pid, expect) else None
+
+
+def window_pid_raw(w):
+    """A window's _NET_WM_PID, unchecked (from another PID namespace it may name another process here); else None."""
     typ, fmt = Atom(), ctypes.c_int()
     n, rest, data = ctypes.c_ulong(), ctypes.c_ulong(), ctypes.c_void_p()
     before = x_errors[0]
@@ -767,8 +789,7 @@ def window_pid(w):
     X.XFree(data)
     if x_errors[0] != before or pid <= 1:
         return None
-    expect = ".exe" if args.window_name else args.process_name
-    return int(pid) if proc_is_game(pid, expect) else None
+    return int(pid)
 
 
 def attrs(w):
@@ -784,15 +805,27 @@ def attrs(w):
 GAME_TITLE = "world of warcraft"
 
 
-def matches(classes, title, process_name="Wow", window_name=""):
-    """Is a window with these WM_CLASS names and this title the game's? (Pure, for tests.)"""
+def matches(classes, title, process_name="Wow", window_name="", process=""):
+    """Is a window with these WM_CLASS names and this title the game's? process: the command line of the window's
+    _NET_WM_PID, when read ("" if not). (Pure, for tests.)"""
     title = (title or "").strip().lower()
     if window_name:
         return window_name.lower() in title
     want = (process_name or "Wow").lower() + ".exe"
     if any((c or "").lower() == want for c in classes):
         return True
-    return title == GAME_TITLE
+    if title == GAME_TITLE:
+        return True
+    # Its process is the game's own .exe, whatever the window's class and title.
+    if names_game(process, process_name):
+        return True
+    # Spellmind (issue #5, 2026-12-17): under Steam's Proton (Battle.net added as a non-Steam game) the game's
+    # window has Proton's class and no title at all. The launcher shares the class but has a title ("Battle.net");
+    # its untitled windows are passed over when their process says Battle.net. (In Steam's container the pid may
+    # be another namespace's, naming some other process here: then only the class and title are gone by.)
+    if not title and any((c or "").lower().startswith("steam_app_") for c in classes):
+        return "battle.net" not in (process or "").lower()
+    return False
 
 
 def window_title(w):
@@ -816,8 +849,21 @@ def window_classes(w):
     return out
 
 
+def window_process(w):
+    """The command line of a window's _NET_WM_PID ("" when there's none or /proc can't say)."""
+    pid = window_pid_raw(w)
+    return proc_text(pid) if pid else ""
+
+
+def process_name_of(text):
+    """Just the program's file name from a command line (no folders: a pasted list says no home folder)."""
+    parts = (text or "").replace("\\", "/").split()
+    exe = [p for p in parts if p.lower().endswith(".exe")]
+    return ((exe or parts or [""])[0]).split("/")[-1][:40]
+
+
 def window_matches(w):
-    return matches(window_classes(w), window_title(w), args.process_name, args.window_name)
+    return matches(window_classes(w), window_title(w), args.process_name, args.window_name, window_process(w))
 
 
 def list_windows():
@@ -828,10 +874,11 @@ def list_windows():
           "wayland": bool(os.environ.get("WAYLAND_DISPLAY"))})
     for w in client_list():
         a = attrs(w)
-        classes, title = window_classes(w), window_title(w)
+        classes, title, process = window_classes(w), window_title(w), window_process(w)
         emit({"window": hex(int(w)), "class": classes, "title": title[:80],
+              "process": process_name_of(process),
               "size": [a.width, a.height] if a else None, "viewable": bool(a and a.map_state == IS_VIEWABLE),
-              "game": matches(classes, title, args.process_name, args.window_name)})
+              "game": matches(classes, title, args.process_name, args.window_name, process)})
 
 
 def find_window():

@@ -3352,6 +3352,42 @@ test('a road that goes the other way first (2.5x the straight way, like the one 
   }
 });
 
+test('a road that goes well out of its way round ground walked across all along is left for the straight way; round ground no one walked it stands (the player, 2026-12-14, by Lake Nazferiti)', () => {
+  for (const [crossed, followed] of [[false, true], [true, false]]) {
+    const vm = session();
+    vm.slash('route');
+    vm.run('STUB.player.resting = false');
+    const c = vm.json('NS.Route.Current()');
+    // South first, then west, then north up to the target (about 2.5x the straight way), walked twice: a road.
+    const leg = [];
+    for (let y = 40; y <= 60; y += 0.5) leg.push([0.40, y / 100]);
+    for (let x = 40; x >= c.x; x -= 0.5) leg.push([x / 100, 0.60]);
+    for (let y = 60; y >= c.y; y -= 0.5) leg.push([c.x / 100, y / 100]);
+    WALK(vm, leg);
+    WALK(vm, [...leg].reverse());
+    if (crossed) {
+      // The field between: short walks across the straight line every 0.8% (24 yards), each its own trip
+      // (a jump far off between them, so they aren't one walk along the line).
+      const dx = c.x - 40, dy = c.y - 40, d = Math.hypot(dx, dy);
+      const px = -dy / d * 0.3, py = dx / d * 0.3;
+      for (let k = 1; k * 0.8 < d; k++) {
+        const t = k * 0.8 / d, x = 40 + dx * t, y = 40 + dy * t;
+        WALK(vm, [[(x - px) / 100, (y - py) / 100], [x / 100, y / 100], [(x + px) / 100, (y + py) / 100], [0.95, 0.95]]);
+      }
+    }
+    vm.run('STUB.player.x, STUB.player.y = 0.40, 0.40; NS.R.routeTrailWay = nil; NS.R.routeTrailAt = nil');
+    const way = vm.evaluate(`tostring(NS.Route.TrailBetween(NS.Route.PlayerWorld(), NS.Route.World(1432, ${c.x}, ${c.y})))`);
+    const last = vm.json('{ result = NS.Ground.last.result, gap = NS.Ground.last.gap, open = NS.Ground.last.open, len = NS.Ground.last.walkedLength, straight = NS.Ground.last.straight }');
+    if (followed) {
+      assert.equal(last.result, 'along the ground walked, end to end', JSON.stringify(last));
+      assert.ok(last.gap > 40, 'the ground between not walked: ' + JSON.stringify(last));
+    } else {
+      assert.equal(way, 'nil', 'straight: ' + JSON.stringify(last));
+      assert.equal(last.open, true, JSON.stringify(last));
+    }
+  }
+});
+
 test('a road walked end to end: its ends walked only once (the last stretch to a way in, walked going in) still join it (the player, 2026-11-29)', () => {
   const vm = session();
   vm.slash('route');

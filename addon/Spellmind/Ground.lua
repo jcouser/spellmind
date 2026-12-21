@@ -468,6 +468,34 @@ function G.Way(a, b)
 		return best, bestCost, prev, steps
 	end
 	local straight = math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2)
+	-- The longest stretch of the straight line with no ground walked beside it (yards): short, and that ground was
+	-- walked across before, so the straight way is open; long, and it may be a mountain or a lake no one crossed.
+	local function Gap()
+		local reach, near2 = math.ceil(R.STRAIGHT_NEAR / G.CELL), R.STRAIGHT_NEAR * R.STRAIGHT_NEAR
+		local function Walked(x, y)
+			local cx, cy = math.floor(x / G.CELL), math.floor(y / G.CELL)
+			for i = cx - reach, cx + reach do
+				for j = cy - reach, cy + reach do
+					if L.cells[Key(i, j)] and ((i + 0.5) * G.CELL - x) ^ 2 + ((j + 0.5) * G.CELL - y) ^ 2 <= near2 then return true end
+				end
+			end
+			return false
+		end
+		local step = G.CELL / 2
+		local n = math.max(1, math.ceil(straight / step))
+		local longest, from = 0, nil
+		for s = 0, n do
+			local t = s / n
+			if Walked(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t) then
+				if from then longest = math.max(longest, (t - from) * straight) end
+				from = t
+			elseif not from then
+				from = 0
+			end
+		end
+		if from and from < 1 then longest = math.max(longest, (1 - from) * straight) end
+		return longest
+	end
 	-- The points of a way found: straightened through the ground walked, then only the bends kept.
 	local function Points(best, prev)
 		local cells, n = {}, best
@@ -506,7 +534,18 @@ function G.Way(a, b)
 				if Road(cells[k], L.cells[cells[k]]) then roadLen = roadLen + d end
 			end
 			info.walkedLength, info.roadShare = math.floor(len + 0.5), len > 0 and math.floor(roadLen / len * 100 + 0.5) / 100 or 0
-			if len <= straight * R.STRAIGHT_WALKED and (len == 0 or roadLen / len >= R.ROAD_SHARE_WALKED) then
+			-- A road going well out of its way, while the ground on the straight line was walked across all along
+			-- (the player, 2026-12-14, by Lake Nazferiti: the road looped east and back, the field between open):
+			-- the straight way. Ground on it no one walked (the mountain at Excavation Site: Wetlands): the road.
+			local open = false
+			if len > straight * R.STRAIGHT_OPEN and straight >= R.STRAIGHT_GAP_MIN then
+				local gap = Gap()
+				info.gap = math.floor(gap + 0.5)
+				open = gap <= R.STRAIGHT_GAP
+			end
+			-- Then only a way about as direct as the straight one (below) is taken.
+			info.open = open or nil
+			if not open and len <= straight * R.STRAIGHT_WALKED and (len == 0 or roadLen / len >= R.ROAD_SHARE_WALKED) then
 				info.cost, info.straight, info.limit = math.floor(cost + 0.5), math.floor(straight + 0.5), R.STRAIGHT_WALKED
 				local pts
 				pts, cells = Points(best, prev)

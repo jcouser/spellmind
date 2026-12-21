@@ -6102,6 +6102,11 @@ RT.TRAIL_BACK = 30
 RT.STRAIGHT_OPEN = 1.3
 RT.STRAIGHT_WALKED = 4 -- a road walked end to end, out in the open: taken up to this many times the straight way (its length)
 RT.ROAD_SHARE_WALKED = 0.6 -- ... when this much of it is road (shared, or walked RT.ROAD_PASSES times)
+-- ... unless the straight line was walked across all along (the player, 2026-12-14: the road by Lake Nazferiti
+-- looped east and back round an open field): no stretch of it longer than RT.STRAIGHT_GAP yards without ground
+-- walked within RT.STRAIGHT_NEAR of it. Only when it's at least RT.STRAIGHT_GAP_MIN yards: a short one could be
+-- over a cliff's edge, and no ground walked says so.
+RT.STRAIGHT_GAP, RT.STRAIGHT_NEAR, RT.STRAIGHT_GAP_MIN = 40, 16, 80
 RT.ROAD_PASSES = 2 -- walked this many times (or on the shared roads): a road, not a trip taken once
 RT.ONCE_COST = 2 -- in a way over roads, ground walked less than that costs this much more
 -- yards cost: off a trail, and a straight line with no trail. A straight line costs 3 here, not the 2 AzerothGPS

@@ -259,6 +259,12 @@ export const NEWS = Object.freeze([
       'Other has a Max tokens setting in the app: a thinking model on your own computer (Qwen, DeepSeek R1 and the like) needs 4000 or more, or its whole answer goes to thinking and comes back empty. It gets more time to write too.',
     ]),
   }),
+  Object.freeze({
+    version: '0.11.4',
+    changes: Object.freeze([
+      'The app on Linux finds WoW run through Steam as a non-Steam game (Steam Deck), whose window has no title.',
+    ]),
+  }),
 ]);
 
 const parts = (v) => String(v ?? '').split('.').map((n) => parseInt(n, 10) || 0);

@@ -1112,6 +1112,30 @@ const MAP = `
   STUB.mapShown = 1432
   function WorldMapFrame:GetMapID() return STUB.mapShown end`;
 
+test('OpenMap\'s stitched map: the steps drawn whichever zone is underneath, past its edge, over its art; redrawn as its view moves (the player, 2026-12-22)', () => {
+  const vm = session();
+  vm.run(MAP);
+  // A stand-in OpenMap (its API, docs/api.md): stitched, its art up to level 5000, callbacks kept.
+  vm.run(`OpenMapAPI = { stitched = true, cbs = {} }
+    function OpenMapAPI.IsStitched() return OpenMapAPI.stitched end
+    function OpenMapAPI.ArtTopLevel() return 5000 end
+    function OpenMapAPI.RegisterCallback(owner, ev, fn) OpenMapAPI.cbs[ev] = fn end`);
+  vm.slash('route');
+  const M = 'NS.Route.marks';
+  assert.equal(vm.num(`${M}.shown`), 5, 'on the route\'s own map');
+  assert.ok(vm.num(`${M}.layer:GetFrameLevel()`) > 5000, 'over the stitched art');
+  const own = vm.json(`(function() local _, _, _, x, y = ${M}.dots[1]:GetPoint(); return { x = x, y = y } end)()`);
+  // The neighbour to the east underneath (near the border, or zoomed): the same steps, a map's width to the left.
+  vm.run('STUB.mapShown = 1455; OpenMapAPI.cbs.OpenMap_ViewChanged("OpenMap_ViewChanged", 0.5, 0.5, 3)');
+  assert.equal(vm.num(`${M}.shown`), 5, 'still drawn');
+  const there = vm.json(`(function() local _, _, _, x, y = ${M}.dots[1]:GetPoint(); return { x = x, y = y } end)()`);
+  assert.ok(Math.abs(there.x - (own.x - 1000)) < 1 && Math.abs(there.y - own.y) < 1, JSON.stringify({ own, there }));
+  assert.equal(vm.evaluate(`tostring(${M}.areas[1].shown)`), 'true', 'its area too');
+  // Blizzard's own map (not stitched): another zone shows none, as before.
+  vm.run('OpenMapAPI.stitched = false; NS.Route.DrawMap()');
+  assert.equal(vm.num(`${M}.shown`), 0);
+});
+
 test('the world map: each step still to do numbered at its spot, its objective\'s area shaded (the player, 2026-11-19)', () => {
   const vm = session();
   vm.run(MAP);

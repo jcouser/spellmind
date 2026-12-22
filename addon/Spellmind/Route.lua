@@ -4771,11 +4771,25 @@ RT.marks = marks
 -- each kind of pin its frame level (seen in game, 2026-11-19: a layer 2 levels over the canvas was
 -- under the map's art, and nothing showed).
 RT.MAP_POI_LEVEL = "PIN_FRAME_LEVEL_AREA_POI"
+-- OpenMap (the player, 2026-12-22: near a zone's edge, or zoomed in and out, the route flashed and went): its
+-- stitched map shows every zone at once, the map underneath following the view (a neighbour near a border, the
+-- continent zoomed out), and its art lies over the canvas's own pins. Its API (OpenMapAPI, docs/api.md) says.
+local function OpenMapCall(name)
+	local O = rawget(_G, "OpenMapAPI")
+	if type(O) ~= "table" or type(O[name]) ~= "function" then return nil end
+	local ok, v = pcall(O[name])
+	return ok and v or nil
+end
+local function Stitched() return OpenMapCall("IsStitched") == true end
+function RT.MapStitched() return Stitched() end
 local function LayerLevel(W, canvas)
 	local m = type(W.GetPinFrameLevelsManager) == "function" and Try(W.GetPinFrameLevelsManager, W) or nil
 	local lvl = type(m) == "table" and type(m.GetValidFrameLevel) == "function" and tonumber((Try(m.GetValidFrameLevel, m, RT.MAP_POI_LEVEL))) or nil
-	if lvl then return math.max(1, lvl - 1) end
-	return (tonumber((canvas:GetFrameLevel())) or 1) + 100
+	lvl = lvl and math.max(1, lvl - 1) or (tonumber((canvas:GetFrameLevel())) or 1) + 100
+	-- Over OpenMap's art, as it lifts other addons' pins.
+	local top = Stitched() and tonumber(OpenMapCall("ArtTopLevel")) or nil
+	if top then lvl = math.max(lvl, top + 2) end
+	return lvl
 end
 local function Layer(W, canvas)
 	local l = marks.layer
@@ -4901,7 +4915,8 @@ end
 local function PlayerOnMap(mapID, route, cw, ch)
 	local here = RT.Here()
 	if here and here.map == mapID then return { here.x / 100 * cw, here.y / 100 * ch } end
-	local x, y = OnMap(RT.PlayerWorld(), mapID)
+	-- On OpenMap's stitched map, past the map underneath too: the view shows beyond it.
+	local x, y = (Stitched() and OnMapRaw or OnMap)(RT.PlayerWorld(), mapID)
 	if x then return { x / 100 * cw, y / 100 * ch } end
 	return nil
 end
@@ -4915,6 +4930,12 @@ local function Hook(W)
 	if type(W.HookScript) == "function" then W:HookScript("OnShow", Again) end
 	if type(W.OnMapChanged) == "function" then hooksecurefunc(W, "OnMapChanged", Again) end
 	if type(W.OnCanvasSizeChanged) == "function" then hooksecurefunc(W, "OnCanvasSizeChanged", Again) end
+	-- OpenMap's view moved or zoomed (a few times a second at most), or its stitched map came or went.
+	local O = rawget(_G, "OpenMapAPI")
+	if type(O) == "table" and type(O.RegisterCallback) == "function" then
+		pcall(O.RegisterCallback, marks, "OpenMap_ViewChanged", Again)
+		pcall(O.RegisterCallback, marks, "OpenMap_StitchedChanged", Again)
+	end
 end
 
 function RT.DrawMap()
@@ -4957,26 +4978,41 @@ function RT.DrawMap()
 		return px, py
 	end
 	local going = RT.Traveling(route)
+	-- On OpenMap's stitched map, every zone's steps on the map underneath (0-100 past its edges too).
+	local stitched = Stitched()
+	local function Across(map, x, y)
+		if not x or not y then return nil end
+		if map == shownMap then return x, y end
+		if not stitched then return nil end
+		return OnMapRaw(World(map, x, y), shownMap)
+	end
 	for i, s in ipairs(going and {} or route.stops or {}) do
 		if nd >= RT.MAP_STEPS then break end
-		if RT.StopMap(s) == shownMap and not RT.StopDone(s) and not RT.Skipped(s) then
+		local sm = RT.StopMap(s)
+		local sx, sy
+		if (sm == shownMap or stitched) and not RT.StopDone(s) and not RT.Skipped(s) then sx, sy = Across(sm, RT.StopPoint(s)) end
+		if sx then
 			local now = s == cur
 			local r, g, b = now and 1 or 0.62, now and 0.82 or 0.49, now and 0 or 1
 			for _, goal in ipairs(s.goals) do
 				if goal.kind == "do" and goal.rx and not RT.GoalDone(goal) and not RT.GoalOff(goal) then
-					na = na + 1
-					local t = AreaTex(layer, na)
-					t:ClearAllPoints()
-					t:SetPoint("CENTER", layer, "TOPLEFT", goal.ax / 100 * cw, -goal.ay / 100 * ch)
-					t:SetSize(2 * goal.rx / 100 * cw, 2 * goal.ry / 100 * ch)
-					t:SetVertexColor(r, g, b, now and 0.55 or 0.35)
-					t:Show()
+					local ax, ay = Across(sm, goal.ax, goal.ay)
+					local ex = Across(sm, goal.ax + goal.rx, goal.ay)
+					local _, ey = Across(sm, goal.ax, goal.ay + goal.ry)
+					if ax and ex and ey then
+						na = na + 1
+						local t = AreaTex(layer, na)
+						t:ClearAllPoints()
+						t:SetPoint("CENTER", layer, "TOPLEFT", ax / 100 * cw, -ay / 100 * ch)
+						t:SetSize(2 * math.abs(ex - ax) / 100 * cw, 2 * math.abs(ey - ay) / 100 * ch)
+						t:SetVertexColor(r, g, b, now and 0.55 or 0.35)
+						t:Show()
+					end
 				end
 			end
 			nd = nd + 1
 			local d = Dot(layer, nd)
 			d:ClearAllPoints()
-			local sx, sy = RT.StopPoint(s)
 			path[#path + 1] = { sx / 100 * cw, sy / 100 * ch, now = now }
 			local px, py = Free(sx / 100 * cw, sy / 100 * ch)
 			d:SetScale(1 / zoom)
@@ -5046,9 +5082,10 @@ function RT.DrawMap()
 	if not legs or #legs == 0 then return end
 	local legPts = {}
 	local prev = me and { me[1] / cw * 100, me[2] / ch * 100 } or nil
-	local stepHere = t.step and RT.StopMap(t.step) == shownMap
+	local stepHere = t.step and (RT.StopMap(t.step) == shownMap or stitched)
 	for _, leg in ipairs(legs) do
-		local x, y = OnMap(leg.world, shownMap)
+		-- (On OpenMap's stitched map nothing is off the map: no » on its edge.)
+		local x, y = (stitched and OnMapRaw or OnMap)(leg.world, shownMap)
 		local edge = false
 		if x and leg.dest and stepHere then
 			-- Its numbered dot is here already: the line ends on it, no second mark.

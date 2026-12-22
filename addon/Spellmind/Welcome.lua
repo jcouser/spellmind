@@ -279,6 +279,11 @@ WL.NEWS = {
 		changes = {
 			"The app on Linux finds WoW run through Steam as a non-Steam game (Steam Deck), whose window has no title.",
 		} },
+	{ version = "0.11.5",
+		changes = {
+			"The route goes straight across ground you've walked over before, instead of following a road that loops far round it.",
+			"With OpenMap, the route stays on the world map near a zone's edge and as you zoom in and out.",
+		} },
 }
 
 -- What each news's "Try it now" does: the route on, and its tab.

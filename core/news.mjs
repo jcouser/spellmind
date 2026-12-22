@@ -265,6 +265,13 @@ export const NEWS = Object.freeze([
       'The app on Linux finds WoW run through Steam as a non-Steam game (Steam Deck), whose window has no title.',
     ]),
   }),
+  Object.freeze({
+    version: '0.11.5',
+    changes: Object.freeze([
+      "The route goes straight across ground you've walked over before, instead of following a road that loops far round it.",
+      "With OpenMap, the route stays on the world map near a zone's edge and as you zoom in and out.",
+    ]),
+  }),
 ]);
 
 const parts = (v) => String(v ?? '').split('.').map((n) => parseInt(n, 10) || 0);

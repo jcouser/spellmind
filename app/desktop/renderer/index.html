@@ -63,6 +63,18 @@
         <p class="note" id="planStill" hidden></p>
       </div>
 
+      <div class="setup" id="setupCli" hidden>
+        <div class="row">
+          <div class="grow"><div class="note" id="cliState">…</div></div>
+          <button id="openCli" class="quiet">How to install</button>
+          <button id="checkCli">Check again</button>
+        </div>
+        <p class="note">Uses the Claude Code on this computer, signed in with your Claude plan (Pro or Max), with no API key. Spellmind runs it for each reply and never sees your sign-in. Install Claude Code, run claude in a terminal and sign in, then click Check again.</p>
+        <p class="note">Replies count against your plan's monthly Agent SDK credit, at API prices (about $20 a month on Pro, $100 or $200 on Max), not your chat limits.</p>
+        <p class="note err" id="cliErr" hidden></p>
+        <p class="note" id="cliStill" hidden></p>
+      </div>
+
       <div class="setup" id="setupKey" hidden>
         <div class="row">
           <div class="grow"><div class="note" id="keyState">…</div></div>
@@ -74,7 +86,7 @@
           <button id="saveKey">Save key</button>
         </div>
         <p class="note" id="keyHelp">Paste your API key in the box and click Save key. Spellmind tests it with your AI and keeps it in Windows' credential store. It never shows it again.</p>
-        <p class="note" id="keyBilled">An API key is billed by use at its company, apart from any subscription you have. No key? The ChatGPT plan sign-in needs none.</p>
+        <p class="note" id="keyBilled">An API key is billed by use at its company, apart from any subscription you have. No key? The ChatGPT plan and the Claude plan (through Claude Code) need none.</p>
         <p class="note err" id="keyErr" hidden></p>
         <p class="note" id="keyStill" hidden></p>
       </div>

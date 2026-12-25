@@ -1,0 +1,110 @@
+{
+  "schema": 1,
+  "id": "claude-code",
+  "name": "Claude Code",
+  "order": 15,
+  "hidden": false,
+  "local": false,
+  "adapter": "claude-code",
+  "process": "claude-code",
+  "webSearch": { "tool": "WebSearch" },
+  "baseUrl": null,
+  "hosts": [],
+  "auth": null,
+  "headers": {},
+  "keyPattern": null,
+  "keyRejectPattern": null,
+  "keyMatchOrder": 100,
+  "keyExample": null,
+  "requestIdHeader": null,
+  "paths": null,
+  "keyCheck": null,
+  "models": {
+    "default": "claude-sonnet-5-6",
+    "smarter": "claude-opus-5-6",
+    "allowAny": false,
+    "list": [
+      { "id": "claude-sonnet-5-6", "label": "Claude Sonnet 5.6", "costRank": 2, "effort": true, "contextTokens": 1000000, "outputTokens": 128000,
+        "source": "Claude models (claude-api skill, cached 2026-12-10): $2 / $10 per million tokens; 1M context, 128K output; effort low to max, medium by default." },
+      { "id": "claude-haiku-5-5", "label": "Claude Haiku 5.5", "costRank": 1, "effort": true, "contextTokens": 1000000, "outputTokens": 128000,
+        "source": "Claude models (claude-api skill, cached 2026-12-10): $0.10 / $0.50 per million tokens up to 100K; 1M context; effort low to max. claude -p answered with it on 2026-12-25." },
+      { "id": "claude-opus-5-6", "label": "Claude Opus 5.6", "costRank": 3, "effort": true, "contextTokens": 1000000, "outputTokens": 128000,
+        "source": "Claude models (claude-api skill, cached 2026-12-10): $4 / $20 per million tokens; 1M context, 128K output; effort low to max." },
+      { "id": "claude-fable-5-2", "label": "Claude Fable 5.2", "costRank": 4, "effort": true, "contextTokens": 1000000, "outputTokens": 128000,
+        "source": "Claude models (claude-api skill, cached 2026-12-10): $8 / $40 per million tokens; 1M context, 128K output; effort low to max." }
+    ]
+  },
+  "effort": {
+    "claude-sonnet-5-6": {
+      "low": { "effort": "low" }, "medium": { "effort": "medium" }, "high": { "effort": "high" }, "xhigh": { "effort": "xhigh" }, "max": { "effort": "max" }
+    },
+    "claude-haiku-5-5": {
+      "low": { "effort": "low" }, "medium": { "effort": "medium" }, "high": { "effort": "high" }, "xhigh": { "effort": "xhigh" }, "max": { "effort": "max" }
+    },
+    "claude-opus-5-6": {
+      "low": { "effort": "low" }, "medium": { "effort": "medium" }, "high": { "effort": "high" }, "xhigh": { "effort": "xhigh" }, "max": { "effort": "max" }
+    },
+    "claude-fable-5-2": {
+      "low": { "effort": "low" }, "medium": { "effort": "medium" }, "high": { "effort": "high" }, "xhigh": { "effort": "xhigh" }, "max": { "effort": "max" }
+    }
+  },
+  "rateLimitHeaders": null,
+  "errorMap": {
+    "codes": {},
+    "types": {},
+    "status": {},
+    "notes": "No HTTP here: claude -p's result line carries is_error, api_error_status and the CLI's own message (claudecode.mjs resultError). Signed out: no status and 'Not logged in · Please run /login'. A rejected rate_limit_event before it is the plan's limit or the Agent SDK credit used up."
+  },
+  "privacy": {
+    "class": "cloud",
+    "retention": "Anthropic's, as for the player's own Claude Code use under their plan's terms",
+    "trains": "Per the player's Claude privacy setting (Help improve Claude)",
+    "zdr": "No",
+    "sets": "No saved session (no-session-persistence); no tools but web search; no settings files",
+    "notes": "The player's own Claude Code sends the request to Anthropic under the player's account. It runs outside Spellmind's egress guard: Spellmind can't limit where Claude Code itself connects.",
+    "player": {
+      "short": "Follows your Claude privacy settings; uses your plan’s Agent SDK credit.",
+      "keeps": "What Anthropic keeps for your Claude account, as for your own Claude Code use.",
+      "trains": "Only if Help improve Claude is on in your Claude privacy settings.",
+      "zeroRetention": "",
+      "sets": "Asks Claude Code not to save the chat, and gives it no tools but web search."
+    },
+    "sources": []
+  },
+  "terms": {
+    "login": "None in Spellmind: the player's own Claude Code, unmodified, signed in by the player through Anthropic's own flow (claude, then /login). Spellmind never reads, keeps or sends a Claude credential.",
+    "notes": [
+      "Anthropic's legal and compliance page (read 2026-12-25) bars third-party apps from offering Claude.ai login or routing requests through plan credentials, and allows an end user to sign in to the unmodified Claude Code binary with their own plan.",
+      "claude -p counts against the plan's monthly Agent SDK credit (Pro $20, Max 5x $100, Max 20x $200 since May 2026), at API prices, not the chat limits; once used up it stops unless extra usage is on."
+    ],
+    "playerNotes": [
+      "Uses the Claude Code on this computer, signed in with your Claude plan. No API key.",
+      "Each reply counts against your plan’s monthly Agent SDK credit, at API prices, not your chat limits.",
+      "When that credit runs out, replies stop until it renews, unless you turn on extra usage in Claude."
+    ],
+    "sources": []
+  },
+  "defaultRequestOptions": {},
+  "safetyIdentifier": false,
+  "limits": { "maxOutputTokens": 1200, "testMaxTokens": 16 },
+  "priceSource": "response",
+  "display": {
+    "card": "Claude plan",
+    "maker": "Anthropic",
+    "order": 15,
+    "termsVersion": 1
+  },
+  "links": {
+    "install": "https://code.claude.com/docs/en/setup",
+    "keys": "https://code.claude.com/docs/en/setup",
+    "usage": "https://claude.ai/settings/usage",
+    "plans": "https://claude.com/pricing",
+    "terms": "https://www.anthropic.com/legal/consumer-terms",
+    "privacy": "https://www.anthropic.com/legal/privacy",
+    "verified": false
+  },
+  "sources": [
+    "https://code.claude.com/docs/en/legal-and-compliance",
+    "https://venturebeat.com/ai/anthropic-reinstates-openclaw-and-third-party-agent-usage-on-claude-subscriptions-with-a-catch/"
+  ]
+}

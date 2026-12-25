@@ -214,10 +214,11 @@ Pick your AI, its model and thinking level. It sits by the clock while you play,
 The app talks to the AI you pick. You pay that AI (or use a plan you already have); Spellmind itself is free and has no account or subscription.
 
 - **ChatGPT plan** (Plus or Pro): sign in in your browser, no API key.
+- **Claude plan** (Pro or Max), through [Claude Code](https://code.claude.com/docs/en/setup) on your PC: install it and sign in to it with your plan, and Spellmind runs it for each reply. No API key, and Spellmind never sees your sign-in. Replies count against your plan's monthly Agent SDK credit (at API prices: $20 a month on Pro, $100 or $200 on Max), not your chat limits.
 - **An API key** for Claude (Anthropic), ChatGPT (OpenAI), Grok (xAI) or Gemini (Google).
 - **Other:** any OpenAI-compatible service, such as OpenRouter or Groq, or a model on your own computer with Ollama or LM Studio. A thinking model (Qwen, DeepSeek R1 and the like) needs more room than the usual 1,200 tokens for its answer: set **Max tokens** to 4000 or more.
 
-Keys and sign-ins stay in Windows' Credential Manager on your PC (on Linux, your desktop's keyring). The game never sees them.
+Keys and sign-ins stay in Windows' Credential Manager on your PC (on Linux, your desktop's keyring); Claude Code keeps its own. The game never sees them.
 
 ## Install
 

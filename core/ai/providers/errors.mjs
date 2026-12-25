@@ -542,6 +542,11 @@ export function userLine(err, names = {}) {
       return line(`${P} asked ${N} to slow down.`, wait ? `Trying again in ${wait}.` : 'Trying again shortly.', act('wait', null));
     }
     case 'rate_limited_daily': {
+      // The Claude plan through Claude Code (claudecode.mjs): its limit or its monthly Agent SDK credit.
+      if (err.code === 'plan_limit') {
+        const until = when(err.resetAt, now, tz);
+        return { ...line(`Your Claude plan's limit for ${P} is used up.`, `${until ? `Wait until ${until}, turn` : 'Turn'} on extra usage in Claude, or pick another AI in ${app}.`, act('wait', null)), alt: PICK_ANOTHER_AI };
+      }
       const at = err.resetAt != null ? clock(err.resetAt, tz) : null;
       return line(`${P}'s daily limit is used up.`, at ? `It resets at ${at}.` : 'It resets tomorrow.', act('wait', null));
     }
@@ -572,8 +577,10 @@ export function userLine(err, names = {}) {
     case 'network_after_send':
       return line('No answer: the connection dropped.', '', act('send_again', 'Retry'));
     case 'local_unreachable':
+      if (err.code === 'cli_missing') return line(`${P} isn't installed on this computer.`, `Install it and sign in, or pick another AI in ${app}.`, act('pick_provider', 'Pick Another AI', true));
       return line(`${N} can't reach ${P}.`, `Start ${P}, then click Retry.`, act('retry', 'Retry', true));
     case 'oauth_expired':
+      if (err.code === 'cli_signed_out') return line(`${P} isn't signed in.`, 'Run claude in a terminal and sign in with your Claude plan, then click Retry.', act('retry', 'Retry', true));
       return line(`Your ${P} sign-in ended.`, `Sign in again in ${app}.`, act('sign_in', 'Sign In', true));
     case 'region_blocked':
       return line(`${P} isn't available where you are.`, `Pick another AI in ${app}.`, act('pick_provider', 'Pick Another AI', true));

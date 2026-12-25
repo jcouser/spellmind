@@ -566,6 +566,13 @@ const CALLS = {
     await useCfg(r.cfg, 'Other disconnected: its key and address are gone.');
     return { ok: true };
   },
+  // The Claude plan (the player's own Claude Code): look again, and use it once it's installed and signed in.
+  checkCLI: async (id) => {
+    const r = await aiSetup.recheck(readConfig(DATA), String(id || ''));
+    if (!r.ok) { pushStatus(); return r; }
+    await useCfg(r.cfg, `Using Claude Code${r.plan ? ` with your Claude ${r.plan} plan` : ''}.`);
+    return { ok: true };
+  },
   chooseAI: async (id) => {
     const r = await aiSetup.choose(readConfig(DATA), String(id || ''));
     if (!r.ok) return r;
@@ -678,7 +685,7 @@ const CALLS = {
   openLogs: async () => { await shell.openPath(DATA); return { ok: true }; },
 };
 
-const SETUP_WORDS = { signIn: 'Signing in', saveKey: 'Saving the key', connectCustom: 'Connecting to Other', chooseWow: 'Picking the WoW folder', installAddon: 'Installing the addon' };
+const SETUP_WORDS = { signIn: 'Signing in', checkCLI: 'Using Claude Code', saveKey: 'Saving the key', connectCustom: 'Connecting to Other', chooseWow: 'Picking the WoW folder', installAddon: 'Installing the addon' };
 for (const [name, fn] of Object.entries(CALLS)) {
   ipcMain.handle(`spellmind:${name}`, async (e, payload) => {
     // Only this app's own page may call.

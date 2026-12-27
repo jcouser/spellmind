@@ -70,8 +70,8 @@ function RP.Refresh()
 		if t and t.world then
 			local _, i = RT.Current()
 			pts.cur = { world = t.world, text = t.text, sub = t.sub,
-				num = t.zone and "\194\187" or (i and tostring(i) or ""),
-				color = t.zone and { 0.3, 0.95, 0.4 } or { 1, 0.82, 0 }, dark = true }
+				num = (t.zone or t.corpse) and "\194\187" or (i and tostring(i) or ""),
+				color = (t.zone or t.corpse) and { 0.3, 0.95, 0.4 } or { 1, 0.82, 0 }, dark = true }
 			-- The step after (not while the arrow heads to another zone).
 			local s = not t.zone and not t.away and RT.UpNext(1)[1] or nil
 			if s and R.route and R.route.map then

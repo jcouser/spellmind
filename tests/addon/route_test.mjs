@@ -3728,3 +3728,36 @@ test('the timed escort done: its turn-in comes first while the clock runs (the p
   vm.advance(3);
   assert.ok(shownKeys(vm)[0].includes('turnin:705'), shownKeys(vm).join(' '));
 });
+
+test('dead: the arrow says to release, then leads a ghost back to the body, then the route again (the player, 2026-12-27: "ignores the fact that your dead")', () => {
+  const vm = newVM({ before: ZONE + `
+    STUB.dead, STUB.ghost, STUB.corpse = false, false, nil
+    UnitIsDeadOrGhost = function(u) return STUB.dead or STUB.ghost end
+    UnitIsGhost = function(u) return STUB.ghost end
+    C_DeathInfo = { GetCorpseMapPosition = function(map) if STUB.corpse and map == 1432 then return { x = STUB.corpse[1], y = STUB.corpse[2] } end end }` }).login().advance(9);
+  vm.slash('route');
+  vm.run('NS.Route.ArrowUpdate()');
+  assert.match(vm.evaluate('SpellmindArrow.text:GetText()'), /Kobold Candles/);
+  // Died: release first.
+  vm.run('STUB.dead = true; STUB.FireEvent("PLAYER_DEAD"); NS.Route.ArrowUpdate()');
+  assert.equal(vm.evaluate('SpellmindArrow.text:GetText()'), "You're dead");
+  assert.match(vm.evaluate('SpellmindArrow.sub:GetText()'), /Release your spirit/);
+  // Released at the graveyard (60, 70), the body at (45, 45): the arrow there, with the yards.
+  vm.run('STUB.dead, STUB.ghost, STUB.corpse = false, true, { 0.45, 0.45 }; STUB.player.x, STUB.player.y = 0.60, 0.70; STUB.FireEvent("PLAYER_ALIVE"); NS.Route.ArrowUpdate()');
+  assert.equal(vm.evaluate('SpellmindArrow.text:GetText()'), 'Your body');
+  const yd = Math.round(Math.hypot((60 - 45) * 30, (70 - 45) * 20));
+  assert.ok(Math.abs(vm.num('SpellmindArrow.yards') - yd) < 2, `${vm.num('SpellmindArrow.yards')} vs ${yd}`);
+  const t = vm.json('(function() local t = NS.Route.ArrowTarget(); return { away = t.away, legs = #t.legs, corpse = t.corpse } end)()');
+  assert.deepEqual(t, { away: true, legs: 1, corpse: true }, 'drawn as a way, green, not as the next step');
+  vm.run('NS.RoutePins.Refresh()');
+  assert.equal(vm.evaluate('tostring(NS.RoutePins.points.next)'), 'nil', 'no next step pin on the way back');
+  vm.run(MAP); vm.run('NS.Route.DrawMap()');
+  assert.equal(vm.num('NS.Route.marks.legsShown'), 1, 'on the world map: a green mark at the body');
+  assert.equal(vm.evaluate('NS.Route.marks.legs[1].tip[1]'), 'Your body');
+  // The body somewhere the game gives no spot for (a dungeon): said in words.
+  vm.run('STUB.corpse = nil; NS.Route.ArrowUpdate()');
+  assert.match(vm.evaluate('SpellmindArrow.sub:GetText()'), /entrance/);
+  // Alive: the route again.
+  vm.run('STUB.ghost = false; STUB.FireEvent("PLAYER_UNGHOST"); NS.Route.ArrowUpdate()');
+  assert.match(vm.evaluate('SpellmindArrow.text:GetText()'), /Kobold Candles/);
+});

@@ -3868,6 +3868,10 @@ ns.On("QUEST_LOG_UPDATE", function()
 	end
 end)
 ns.On("PLAYER_REGEN_ENABLED", function() if R.routeStale and RT.Shown() then R.routeStale = nil; RT.Dirty() end end)
+-- Died, released, alive again: the way to the body, or the route again (RT.Corpse).
+for _, ev in ipairs({ "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST" }) do
+	ns.On(ev, function() R.routeTrailWay = nil; RT.Refresh() end)
+end
 
 ---------------------------------------------------------------------------
 -- The tracker: a small window to leave open while questing (closed by default; /sm route)
@@ -4685,7 +4689,37 @@ local function Legs(way, dest, destTip, destZone)
 	return legs
 end
 
+-- Dead (the player, 2026-12-27: "Spellmind ignores the fact that you're dead instead of routing to your
+-- corpse"): not released yet, it says to release; a ghost, the way back to the corpse, then the route
+-- as it was. The corpse's spot from the game, on the player's map or else the continent's.
+function RT.Corpse()
+	if not Try(rawget(_G, "UnitIsDeadOrGhost"), "player") then return nil end
+	if not Try(rawget(_G, "UnitIsGhost"), "player") then
+		return { corpse = true, text = "You're dead", sub = "Release your spirit, and the arrow leads you back to your body.", legs = {} }
+	end
+	local D, M = rawget(_G, "C_DeathInfo"), rawget(_G, "C_Map")
+	local here = RT.Here()
+	local Pos = type(D) == "table" and D.GetCorpseMapPosition
+	local world
+	for _, map in ipairs({ here and here.map or (type(M) == "table" and Try(M.GetBestMapForUnit, "player")), RT.ContinentMap() }) do
+		local pos = map and Try(Pos, map)
+		local x, y
+		if type(pos) == "table" then
+			if type(pos.GetXY) == "function" then x, y = pos:GetXY() else x, y = pos.x, pos.y end
+		end
+		if type(x) == "number" and type(y) == "number" and (x > 0 or y > 0) then world = World(map, x * 100, y * 100) end
+		if world then break end
+	end
+	local text, sub = "Your body", "Run back to it; the route picks up once you're alive."
+	if not world then return { corpse = true, text = text, sub = "Run back to it (in a dungeon: its entrance); the route picks up once you're alive.", legs = {} } end
+	local path = RT.TrailTo("corpse@" .. math.floor(world.x) .. "," .. math.floor(world.y), world)
+	return { corpse = true, away = true, world = world, text = text, sub = sub, path = path,
+		legs = { { world = world, path = path, tip = { text, sub }, dest = true } } }
+end
+
 function RT.ArrowTarget()
+	local dead = RT.Corpse()
+	if dead then return dead end
 	local route = R.route
 	if not route or route.nowhere then return nil end
 	local z
@@ -5176,7 +5210,7 @@ function RT.DrawMap()
 		end
 	end
 	local t = RT.ArrowTarget()
-	local away = t and t.zone
+	local away = t and (t.zone or t.corpse)
 	-- The route's line (the player, 2026-11-19, as NeverQuestAlone draws its): from the player to the
 	-- current step in gold, kept live as they move, then on through the next steps in purple.
 	if lines then

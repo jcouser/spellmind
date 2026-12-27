@@ -284,6 +284,12 @@ WL.NEWS = {
 			"The route goes straight across ground you've walked over before, instead of following a road that loops far round it.",
 			"With OpenMap, the route stays on the world map near a zone's edge and as you zoom in and out.",
 		} },
+	{ version = "0.11.6",
+		changes = {
+			"The route puts a timed quest first, its turn-in too, and a timed escort with no spot known is a step done where you are.",
+			"A quest just completed puts its turn-in on the route straight away.",
+			"Dead, the arrow leads you back to your body; alive again, back to your route.",
+		} },
 }
 
 -- What each news's "Try it now" does: the route on, and its tab.

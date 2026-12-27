@@ -3662,3 +3662,69 @@ test('the way along the trail, worked out again in the background a frame\'s sha
   assert.equal(vm.evaluate('type(P2)'), 'table');
   assert.equal(vm.num('NS.Route.Jobs()'), 0);
 });
+
+// A timed quest (the player, 2026-12-27): Helping Hands (705), an escort with no objectives Questie knows
+// and no marker from the game, taken back to Kadrell, on a ten-minute clock.
+const TIMED = ZONE + `
+  table.insert(STUB.quests, { title = "Helping Hands", questID = 705, level = 15 })
+  STUB.qdb.quests[705] = { name = "Helping Hands", zone = 38, level = 15, ender = 801 }
+  LibQuestieDB.Quest.objectivesText = function(id) if id == 705 then return { "Go with Hurley to save Curly." } end end
+  STUB.timers = { { questID = 705, questTimer = 600 } }
+  C_QuestLog.GetQuestTimers = function() return STUB.timers end
+`;
+const plain = s => s.replace(/\|c[0-9a-f]{8}|\|r/g, '');
+const shownKeys = vm => vm.json('(function() local t = {} for _, s in ipairs(NS.R.route.stops) do if not NS.Route.StopDone(s) then t[#t + 1] = s.key end end return t end)()');
+
+test('a timed quest with no spot known: done here and now, step 1, its turn-in next, not held back by another quest\'s (the player, 2026-12-27: Helping Hands)', () => {
+  const vm = newVM({ before: TIMED }).login().advance(9);
+  const ks = keys(vm);
+  assert.equal(ks[0], 'do:705', ks.join(' '));
+  assert.ok(ks[1].includes('turnin:705') && !ks[1].includes('turnin:700'), `its turn-in next, apart from Kobold Candles' (rats still to kill): ${ks.join(' ')}`);
+  assert.ok(ks.indexOf('do:700') < ks.findIndex(k => k.includes('turnin:700')), ks.join(' '));
+  assert.equal(plain(vm.evaluate('NS.Route.GoalText(NS.R.route.stops[1].goals[1])')), 'Helping Hands: Go with Hurley to save Curly (timed)');
+  assert.equal(vm.evaluate('tostring(NS.Route.InArea(NS.R.route.stops[1]))'), 'true', 'no line to follow: where you are');
+  const away = vm.evaluate('NS.State.JSON.encode(NS.R.route.elsewhere)');
+  assert.ok(!away.includes('705'), `not under "no known spot": ${away}`);
+  // Walked off with the escort: the step goes with the player.
+  vm.run('STUB.player.x, STUB.player.y = 0.47, 0.70');
+  assert.deepEqual(vm.json('{ NS.Route.StopPoint(NS.R.route.stops[1]) }'), [47, 70]);
+});
+
+test('a timed quest with objectives across the zone comes before nearer steps (the player, 2026-12-27)', () => {
+  const vm = newVM({ before: ZONE + `
+    table.insert(STUB.quests, { title = "Ironband's Excavation", questID = 702, level = 15 })
+    STUB.objectives[702] = { { text = "Stonesplinter Trogg: 0/6", numFulfilled = 0, numRequired = 6 } }
+    C_QuestLog.GetQuestTimers = function() return { { questID = 702, questTimer = 900 } } end` }).login().advance(9);
+  const ks = keys(vm);
+  assert.equal(ks[0], 'do:702', ks.join(' '));
+  assert.ok(ks[1].startsWith('turnin:702'), ks.join(' '));
+  assert.match(plain(vm.evaluate('NS.Route.GoalText(NS.R.route.stops[1].goals[1])')), /\(timed\)$/);
+  // The older timer API (a client without C_QuestLog.GetQuestTimers): the same.
+  vm.run(`C_QuestLog.GetQuestTimers = nil
+    GetQuestTimers = function() return 900 end
+    GetQuestIndexForTimer = function(i) if i == 1 then return C_QuestLog.GetLogIndexForQuestID(702) end end`);
+  assert.equal(keys(vm)[0], 'do:702');
+});
+
+test('a quest just complete builds the route again: its turn-in, unknown till then, is a step (the player, 2026-12-27: Helping Hands done, the turn-in beside them wasn\'t one)', () => {
+  // No clock: the quest's objectives unknown, so no turn-in on the route while it's under way.
+  const vm = newVM({ before: TIMED + 'STUB.timers = {}' }).login().advance(9);
+  vm.slash('route');
+  assert.ok(!shownKeys(vm).join(' ').includes(':705'), shownKeys(vm).join(' '));
+  vm.run('STUB.quests[#STUB.quests].complete = true; STUB.FireEvent("QUEST_LOG_UPDATE")');
+  vm.advance(3);
+  assert.ok(shownKeys(vm).join(' ').includes('turnin:705'), shownKeys(vm).join(' '));
+  // Nothing new: no rebuild on the next update.
+  vm.run('NS.R.route.mark = true; STUB.FireEvent("QUEST_LOG_UPDATE")');
+  vm.advance(3);
+  assert.equal(vm.evaluate('tostring(NS.R.route.mark)'), 'true');
+});
+
+test('the timed escort done: its turn-in comes first while the clock runs (the player, 2026-12-27)', () => {
+  const vm = newVM({ before: TIMED }).login().advance(9);
+  vm.slash('route');
+  assert.equal(shownKeys(vm)[0], 'do:705');
+  vm.run('STUB.quests[#STUB.quests].complete = true; STUB.FireEvent("QUEST_LOG_UPDATE")');
+  vm.advance(3);
+  assert.ok(shownKeys(vm)[0].includes('turnin:705'), shownKeys(vm).join(' '));
+});

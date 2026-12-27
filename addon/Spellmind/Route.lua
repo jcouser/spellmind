@@ -131,6 +131,11 @@ function RT.StopPoint(st)
 			if not b.none and not RT.ItemHad(g.q, b.item) and DG().MapForArea(b.zone) == RT.StopMap(st) then return b.x, b.y end
 		end
 	end
+	-- Done where the player is: there, wherever that is now.
+	if g and g.here then
+		local h = RT.Here()
+		if h and h.map == RT.StopMap(st) then return h.x, h.y end
+	end
 	if g and g.sx and g.sy then return g.sx, g.sy end
 	return st and st.x, st and st.y
 end
@@ -148,6 +153,7 @@ function RT.InArea(st, here)
 		if (g.kind == "pickup" or g.kind == "turnin") and not RT.GoalDone(g) and not RT.GoalOff(g) then return false end
 	end
 	for _, g in ipairs(st.goals or {}) do
+		if g.kind == "do" and g.here and not RT.GoalDone(g) and not RT.GoalOff(g) then return true end
 		if g.kind == "do" and g.ax and g.rx and g.ry and g.rx > 0 and g.ry > 0 and not RT.GoalDone(g) and not RT.GoalOff(g) then
 			local dx, dy = (here.x - g.ax) / g.rx, (here.y - g.ay) / g.ry
 			if dx * dx + dy * dy <= 1 then return true end
@@ -804,6 +810,85 @@ function RT.StopDone(s)
 	return true
 end
 
+-- Quests on a clock (the player, 2026-12-27: Helping Hands, an escort that fails when its time is up,
+-- was picked up and the route pointed at another quest's objective): { [id] = seconds left }, from the
+-- game's quest timers. The clock runs until the turn-in, so the turn-in is timed too.
+function RT.Timers()
+	local out = {}
+	local QL = C_QuestLog
+	local list = type(QL) == "table" and Try(QL.GetQuestTimers) or nil
+	if type(list) == "table" then
+		for _, t in ipairs(list) do
+			local id = type(t) == "table" and tonumber(t.questID)
+			if id then out[id] = tonumber(t.questTimer) or 0 end
+		end
+		return out
+	end
+	-- The older form: the seconds of each timer, and the log row each is for.
+	local All, Row = rawget(_G, "GetQuestTimers"), rawget(_G, "GetQuestIndexForTimer")
+	if type(All) ~= "function" or type(Row) ~= "function" then return out end
+	local got = { pcall(All) }
+	if not got[1] then return out end
+	for k = 2, #got do
+		local i = Try(Row, k - 1)
+		local info = i and type(QL) == "table" and Try(QL.GetInfo, i)
+		local id = type(info) == "table" and tonumber(info.questID)
+		if id and id > 0 then out[id] = tonumber(got[k]) or 0 end
+	end
+	return out
+end
+
+-- A stop with a timed quest's goal still to do in it.
+function RT.TimedStop(st, timed)
+	for _, g in ipairs(st.goals or {}) do
+		if timed[g.q] and not RT.GoalDone(g) and not RT.GoalOff(g) then return true end
+	end
+	return false
+end
+
+-- The timed quests' stops first, in the order they had (the turn-in after the objectives), each when
+-- that keeps the rules; a stop the player skipped stays where it is.
+function RT.TimedFirst(order, timed, rules)
+	if not next(timed) then return order end
+	local front = {}
+	for _, st in ipairs(order) do
+		if RT.TimedStop(st, timed) and not RT.Skipped(st) then front[#front + 1] = st end
+	end
+	if #front == 0 then return order end
+	-- One by one: a stop that can't come first (it waits on another's step) keeps its place.
+	local out = {}
+	for _, st in ipairs(order) do out[#out + 1] = st end
+	local n = 0
+	for _, st in ipairs(front) do
+		local trial = {}
+		for i = 1, n do trial[#trial + 1] = out[i] end
+		trial[#trial + 1] = st
+		for i = n + 1, #out do if out[i] ~= st then trial[#trial + 1] = out[i] end end
+		if RT.Keeps(trial, rules) then out, n = trial, n + 1 end
+	end
+	return out
+end
+
+-- What a rebuild hangs on that the log's own events don't rebuild for: which quests are complete, and
+-- which are timed (the player, 2026-12-27: Helping Hands done, its turn-in beside them wasn't a step;
+-- a quest with nothing the route could place had no turn-in on it until it was complete, and nothing
+-- built the route again then).
+function RT.LogState()
+	local QL = C_QuestLog
+	if type(QL) ~= "table" then return "" end
+	local ids = {}
+	for i = 1, tonumber((Try(QL.GetNumQuestLogEntries))) or 0 do
+		local info = Try(QL.GetInfo, i)
+		local id = type(info) == "table" and not info.isHeader and tonumber(info.questID)
+		if id and id > 0 and Complete(id) then ids[#ids + 1] = id end
+	end
+	table.sort(ids)
+	local timed = {}
+	for id in pairs(RT.Timers()) do timed[#timed + 1] = id end
+	table.sort(timed)
+	return table.concat(ids, ",") .. "|" .. table.concat(timed, ",")
+end
+
 RT.WAIT_ALPHA = 0.45 -- a stop's mark while it waits on an earlier step
 function RT.WaitText(n) return "After step " .. n end
 
@@ -1194,6 +1279,9 @@ function RT.Build()
 	route.db = Q ~= nil
 	local level = Level()
 	local log = ReadLog()
+	local timed = RT.Timers()
+	route.timed = timed
+	R.routeLogState = RT.LogState()
 	R.routeLog = {}
 	for id in pairs(log) do R.routeLog[id] = true end
 	local raw = {}
@@ -1346,7 +1434,16 @@ function RT.Build()
 							local zs = Q and tonumber((Try(Q.Quest.zoneOrSort, id)))
 							z = zs and zs > 0 and zs or nil
 						end
-						Elsewhere(z and z ~= here.area and AreaName(z) or nil, "do", id, title)
+						if timed[id] and (not z or z == here.area) then
+							-- On a clock with no spot known (the player, 2026-12-27: Helping Hands, "Go with
+							-- Hurley to save Curly"): done where the player is, now, and its turn-in on the route.
+							local said = Q and Try(Q.Quest.objectivesText, id)
+							said = type(said) == "table" and type(said[1]) == "string" and said[1]:gsub("%.%s*$", "") or nil
+							Place("do", id, title, { x = here.x, y = here.y }, nil, { here = true, said = said ~= "" and said or nil })
+							doHere = true
+						else
+							Elsewhere(z and z ~= here.area and AreaName(z) or nil, "do", id, title)
+						end
 					end
 				end
 			end
@@ -1495,10 +1592,22 @@ function RT.Build()
 	-- tigers to kill, the turn-in and the next pick up).
 	local function Roams(st) for _, g in ipairs(st.goals) do if g.kind == "do" and g.rx then return true end end end
 	local function AtSomeone(st) for _, g in ipairs(st.goals) do if g.kind == "pickup" or g.kind == "turnin" then return true end end end
+	-- Done where the player is (a timed quest with no spot known): a step of its own.
+	local function Anywhere(st) for _, g in ipairs(st.goals) do if g.here then return true end end end
+	-- A timed quest's stop comes first (RT.TimedFirst): never joined to one that waits on other steps
+	-- (another quest's turn-in still to earn, objectives), which would hold it back.
+	local function Timed(st) for _, g in ipairs(st.goals) do if timed[g.q] then return true end end end
+	local function Holds(st)
+		for _, g in ipairs(st.goals) do
+			if not timed[g.q] and (g.kind == "do" or (g.kind == "turnin" and not Complete(g.q))) then return true end
+		end
+	end
+	local function HeldBack(a, b) return Timed(a) and Holds(b) end
 	for _, s in ipairs(keep) do
 		local joined
 		for _, t in ipairs(stops) do
-			if RT.Yards(s, t, here) <= RT.GROUP_YARDS and not ((Ready(s) and Waits(t)) or (Waits(s) and Ready(t)))
+			if RT.Yards(s, t, here) <= RT.GROUP_YARDS and not Anywhere(s) and not Anywhere(t) and not HeldBack(s, t) and not HeldBack(t, s)
+				and not ((Ready(s) and Waits(t)) or (Waits(s) and Ready(t)))
 				and not ((Roams(s) and AtSomeone(t)) or (AtSomeone(s) and Roams(t))) then
 				for _, g in ipairs(s.goals) do stopOf[RT.GoalKey(g)] = t end
 				if RT.Orderable(stops, rules, stopOf) then joined = t; break end
@@ -1632,6 +1741,8 @@ function RT.Build()
 			end
 		end
 	end
+	-- A quest on a clock comes before everything else, its turn-in too.
+	route.stops = RT.TimedFirst(route.stops, timed, rules)
 	route.rules = rules
 	-- Nothing left here but pick ups for later (quests a few levels up, picked up where the route goes):
 	-- done here, and they're named under Elsewhere (the player, 2026-12-01: sent to Refuge Pointe for
@@ -3191,6 +3302,10 @@ function RT.XPTag(q)
 	local t = x and RT.XPText(x)
 	return t and (" |cff888888· " .. t .. "|r") or ""
 end
+-- A timed quest's mark: the game shows its clock, the route says not to leave it for later.
+function RT.TimedTag(q)
+	return (R.route and R.route.timed and R.route.timed[q]) and " |cffff8800(timed)|r" or ""
+end
 function RT.GoalText(g)
 	if g.kind == "enter" then return "Enter " .. ns.Escape(g.title) .. (g.to and (" |cff888888(" .. ns.Escape(g.to) .. ")|r") or "") end
 	if g.kind == "pickup" and g.startItem then
@@ -3198,8 +3313,9 @@ function RT.GoalText(g)
 			.. " to start " .. RT.LevelTag(g.level) .. ns.Escape(g.title) .. RT.XPTag(g.q)
 	end
 	if g.kind == "pickup" then return "Pick up " .. RT.LevelTag(g.level) .. ns.Escape(g.title) .. (g.fromName and (" from " .. ns.Escape(g.fromName)) or "") .. RT.XPTag(g.q) .. (g.later and " |cff888888(for later)|r" or "") end
-	if g.kind == "turnin" then return "Turn in " .. ns.Escape(g.title) .. (g.to and (" to " .. ns.Escape(g.to)) or "") .. RT.XPTag(g.q) end
+	if g.kind == "turnin" then return "Turn in " .. ns.Escape(g.title) .. (g.to and (" to " .. ns.Escape(g.to)) or "") .. RT.XPTag(g.q) .. RT.TimedTag(g.q) end
 	local left = ns.Quests and ns.Quests.Left and ns.Quests.Left({ obj = ns.State and ns.State.Objectives and ns.State.Objectives(g.q) }) or nil
+	if g.here then return ns.Escape(g.title) .. ": " .. (left or (g.said and ns.Escape(g.said)) or "do it here") .. RT.TimedTag(g.q) end
 	if g.buy and g.sub then
 		if g.drop then
 			local have, need = RT.ItemCount(g.q, g.buy)
@@ -3236,7 +3352,7 @@ function RT.GoalText(g)
 		return ns.Escape(g.title) .. ": " .. (left or ("get " .. ns.Escape(g.buy)))
 			.. (g.from and (" |cff888888(sold by " .. ns.Escape(g.from) .. ")|r") or "") .. RT.MoreNote(g, "buy")
 	end
-	return ns.Escape(g.title) .. (left and (": " .. left) or "")
+	return ns.Escape(g.title) .. (left and (": " .. left) or "") .. RT.TimedTag(g.q)
 end
 
 -- A stop's goals still to do, grouped: the pick ups from one NPC, the turn-ins to one NPC, the
@@ -3744,6 +3860,13 @@ end
 for _, ev in ipairs({ "QUEST_LOG_UPDATE", "QUEST_WATCH_UPDATE", "BAG_UPDATE_DELAYED" }) do
 	ns.On(ev, function() RT.Refresh() end)
 end
+-- A quest just complete, or a clock started or stopped: built again (RT.LogState).
+ns.On("QUEST_LOG_UPDATE", function()
+	if R.routeLogState and R.route and not R.route.prep and not R.route.classLine and RT.LogState() ~= R.routeLogState then
+		R.routeLogState = RT.LogState()
+		RT.Dirty()
+	end
+end)
 ns.On("PLAYER_REGEN_ENABLED", function() if R.routeStale and RT.Shown() then R.routeStale = nil; RT.Dirty() end end)
 
 ---------------------------------------------------------------------------
@@ -4735,7 +4858,11 @@ function RT.ArrowUpdate()
 	if t.world.c ~= me.c then return Still("|cff888888On another continent|r", t.text, t.sub) end
 	-- Inside the current step's area (the player, 2026-11-20: 139 yd to the middle of the murlocs, standing
 	-- among them): no arrow, no yards; it says so.
-	if t.step and RT.InArea(t.step) then return Still("|cff19ff19You're in the area|r", t.text, t.sub) end
+	if t.step and RT.InArea(t.step) then
+		local now = false
+		for _, g in ipairs(t.step.goals or {}) do if g.here and not RT.GoalDone(g) then now = true end end
+		return Still(now and "|cff19ff19Here, now|r" or "|cff19ff19You're in the area|r", t.text, t.sub)
+	end
 	local aim, along = t.world, nil
 	if t.path then aim, along = RT.LookAhead(me, t.path, t.world) end
 	local turn, yards = RT.Bearing(me, aim, facing)

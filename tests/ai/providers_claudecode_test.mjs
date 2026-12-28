@@ -165,6 +165,10 @@ test('the "Sources:" list web search adds at the end goes; citations in the text
   const steps = 'Do these:\n- Kill 10 boars\n- Return to Gornek';
   assert.equal(dropSourcesList(steps), steps);
   assert.equal(dropSourcesList('Sources: the Barrens questgivers.'), 'Sources: the Barrens questgivers.');
+  // The one-line form a real run gave (claude 2.1.357, 2026-12-28).
+  assert.equal(dropSourcesList('**Helping Hands** is a level 39 quest.\n\nSources: [Helping Hands](https://warcraft.wiki.gg/wiki/Helping_Hands)'), '**Helping Hands** is a level 39 quest.');
+  assert.equal(dropSourcesList('Answer.\n**Sources:** [A](https://a.com), [B](https://b.com)\n'), 'Answer.');
+  assert.equal(dropSourcesList('Ask Ryback.\nSources: [A](https://a.com) and the old guide'), 'Ask Ryback.\nSources: [A](https://a.com) and the old guide');
   const { spawn } = fakeSpawn([...message(list), result()]);
   const out = await collect(provider(spawn).stream(req({ webSearch: true })));
   assert.deepEqual(out.filter(e => e.type === 'text').map(e => e.delta), ['Level 15 to 25, per [Wowhead](https://www.wowhead.com/x).']);

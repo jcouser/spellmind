@@ -95,10 +95,13 @@ export function promptText(messages = []) {
 
 /**
  * A reply without the "Sources:" list Claude Code's web search asks for at its end (links the game can't show,
- * one per line): its citations in the text stay, and the window names their sites (link/render.mjs).
+ * one per line, or all on the "Sources:" line): its citations in the text stay, and the window names their sites
+ * (link/render.mjs). A "Sources:" line with words besides its links is the answer's, and stays.
  */
 export function dropSourcesList(text) {
-  return String(text).replace(/\n+[ \t]*(?:\*\*|__)?Sources?:?(?:\*\*|__)?:?[ \t]*\n(?:[ \t]*(?:[-*•]|\d+\.)[ \t]+[^\n]*(?:\n|$))+\s*$/i, '');
+  return String(text)
+    .replace(/\n+[ \t]*(?:\*\*|__)?Sources?:?(?:\*\*|__)?:?[ \t]*\n(?:[ \t]*(?:[-*•]|\d+\.)[ \t]+[^\n]*(?:\n|$))+\s*$/i, '')
+    .replace(/\n+[ \t]*(?:\*\*|__)?Sources?:?(?:\*\*|__)?:?[ \t]*(?:\[[^\]\n]*\]\([^)\s]+\)[ \t]*[,;|·]?[ \t]*)+\s*$/i, '');
 }
 
 const FINISH = { end_turn: 'stop', stop_sequence: 'stop', pause_turn: 'stop', tool_use: 'stop', max_tokens: 'length', refusal: 'refusal' };

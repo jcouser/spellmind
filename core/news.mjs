@@ -280,6 +280,14 @@ export const NEWS = Object.freeze([
       "Dead, the arrow leads you back to your body; alive again, back to your route.",
     ]),
   }),
+  Object.freeze({
+    version: '0.11.7',
+    changes: Object.freeze([
+      "Use your Claude plan (Pro or Max) through Claude Code on your PC: pick Claude plan under Your AI in the app, no API key.",
+      "Item tooltips show the cheapest listing and the 2-week average, so you see what it actually lists for.",
+      "The app checks your auction house again when Auctionator's scans change, and moves to the one whose prices match yours.",
+    ]),
+  }),
 ]);
 
 const parts = (v) => String(v ?? '').split('.').map((n) => parseInt(n, 10) || 0);

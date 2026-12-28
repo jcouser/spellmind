@@ -290,6 +290,12 @@ WL.NEWS = {
 			"A quest just completed puts its turn-in on the route straight away.",
 			"Dead, the arrow leads you back to your body; alive again, back to your route.",
 		} },
+	{ version = "0.11.7",
+		changes = {
+			"Use your Claude plan (Pro or Max) through Claude Code on your PC: pick Claude plan under Your AI in the app, no API key.",
+			"Item tooltips show the cheapest listing and the 2-week average, so you see what it actually lists for.",
+			"The app checks your auction house again when Auctionator's scans change, and moves to the one whose prices match yours.",
+		} },
 }
 
 -- What each news's "Try it now" does: the route on, and its tab.

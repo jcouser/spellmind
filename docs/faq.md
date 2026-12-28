@@ -1,7 +1,7 @@
 # FAQ
 
 **Is Spellmind free?**
-Yes, the addon and the app are free and open source (MIT). The AI is yours: a ChatGPT plan you already pay for, or an API key billed by its maker for what you use. Your AI's maker shows what you've used on its own site.
+Yes, the addon and the app are free and open source (MIT). The AI is yours: a ChatGPT or Claude plan you already pay for, or an API key billed by its maker for what you use. Your AI's maker shows what you've used on its own site.
 
 **Do I need the app?**
 No. Every tab of the panel (Quests, Dungeons, Gear, Talents, Spells, Professions, Gold), the tooltip lines and the nudges work with the addon alone. The app is for asking your AI: the chat, "Break it down" and reading your leveling guide.

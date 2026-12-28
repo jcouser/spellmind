@@ -192,7 +192,7 @@ Also in the panel:
 #### In the game's own windows
 
 - **Quest log:** Spellmind's mark on a quest's details. Hover for its level against yours, what's left, where it is and its rewards; click to have your AI break it down.
-- **Item tooltips:** better or worse than what you wear and by how much, whether you can use it, and what to do with it, with its vendor price. With the app, its price on your auction house (the whole stack's with Shift).
+- **Item tooltips:** better or worse than what you wear and by how much, whether you can use it, and what to do with it, with its vendor price. With the app, its cheapest listing on your auction house and its 2-week average (the whole stack's with Shift).
 - **Quest rewards:** which reward to pick when you turn a quest in.
 - **Character sheet:** a dot on a slot that has a better item waiting in your bags.
 - **Merchant** and **class trainer:** what to sell, and what to train first.

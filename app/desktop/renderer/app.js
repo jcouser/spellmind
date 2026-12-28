@@ -297,7 +297,7 @@ function draw(s) {
     none: [`Version ${s.version}: the newest${at}.`, 'Check now'],
     available: [`Version ${u.version} is available.${u.error ? ` ${u.error}` : ''}`, `Update to ${u.version}`],
     downloading: [`Downloading ${u.version}… ${u.percent || 0}%`, null],
-    ready: [`Version ${u.version} is downloaded. It installs when Spellmind restarts.`, 'Restart to update'],
+    ready: [`Version ${u.version} is downloaded. Spellmind closes to install it, then opens again by itself (this can take a minute).`, 'Restart to update'],
     error: [`Version ${s.version}. ${u.error || ''}`, 'Check now'],
   };
   const uw = updateWords[u.phase] || updateWords.off;

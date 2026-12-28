@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
 import { createUpdater, newer, errorWords, FIRST_CHECK_MS, EVERY_MS, STALE_MS } from '../../app/desktop/updater.mjs';
 
 function fakeUpdater({ feed = '0.5.0', failCheck = null } = {}) {
@@ -105,4 +106,15 @@ test('opening the window checks when the last check is over an hour old, not oth
   assert.deepEqual(u.calls, ['check'], 'just checked: no second check');
   await up.checkIfStale(Date.now() + STALE_MS + 1000);
   assert.deepEqual(u.calls, ['check', 'check'], 'an hour on: checks again');
+});
+
+test('the installer ends a running Spellmind without taskkill\'s /T, which took 46 s with the USERNAME filter (seen 2026-12-28: updates seemed never to restart)', () => {
+  const nsh = fs.readFileSync(new URL('../../app/desktop/installer.nsh', import.meta.url), 'utf8');
+  const kills = nsh.split(/\r?\n/).filter(l => !l.trim().startsWith(';') && /taskkill/i.test(l));
+  assert.equal(kills.length, 2, 'the app, and the screen-reading helper');
+  assert.ok(kills.some(l => l.includes('${APP_EXECUTABLE_FILENAME}')) && kills.some(l => l.includes('spellmind-capture.exe')));
+  for (const l of kills) {
+    assert.doesNotMatch(l, /\s\/T\b/i, l);
+    assert.match(l, /\/FI "USERNAME eq %USERNAME%"/, 'only this Windows user\'s');
+  }
 });

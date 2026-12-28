@@ -5,7 +5,8 @@
 // place provider ids, names, key shapes, hosts and links live (providerIds,
 // providerLinks); a change to one ships with an app update.
 //
-// Setup offers six: Claude, ChatGPT, ChatGPT plan (chatgpt.json: signs in with the player's ChatGPT
+// Setup offers seven: Claude, Claude plan (claude-code.json: the player's own Claude Code, signed in with
+// their plan, run as a program per request, claudecode.mjs), ChatGPT, ChatGPT plan (chatgpt.json: signs in with the player's ChatGPT
 // account instead of a key, auth.signIn, bridge/byok/signin), Grok, Gemini, and Other (custom.json, a template: any
 // OpenAI-compatible Chat Completions service at the player's own base URL, its key optional for a
 // server on this computer). The template becomes a manifest only with the player's settings
@@ -55,11 +56,14 @@ import { classify, makeError, fetchErrorPhase, parseRateLimit, errorLogFields, K
 import { deepFreeze, joinUrl, parseJSON, hasEffortControl, effortLevels, effortFragment, nearestEffort, EFFORT_LEVELS, THINK_ROOM } from './util.mjs';
 import anthropic from './adapters/anthropic.mjs';
 import { responses, chat } from './adapters/openai.mjs';
+import { createClaudeCodeProvider } from './claudecode.mjs';
 
 export const ADAPTERS = Object.freeze({
   'anthropic-messages': anthropic,
   'openai-responses': responses,
   'openai-chat': chat,
+  // The Claude plan through the player's own Claude Code (claudecode.mjs): a process, not a wire format.
+  'claude-code': Object.freeze({ id: 'claude-code', process: true }),
 });
 
 export const DEFAULT_TIMEOUTS = Object.freeze({ firstTokenMs: 60000, idleMs: 30000, runMs: 180000, requestMs: 30000 });
@@ -71,6 +75,10 @@ const LOOPBACK = new Set(['127.0.0.1', '[::1]', '::1']);
 export const SIGN_INS = Object.freeze(['chatgpt']);
 /** Does this manifest sign in (a plan) rather than take a pasted key? */
 export const isSignIn = m => typeof m?.auth?.signIn === 'string';
+/** The programs a manifest's `process` may name: the AI is a program on this computer (claudecode.mjs), not an address. */
+export const PROCESSES = Object.freeze(['claude-code']);
+/** Does this manifest run a program on this computer (the player's own Claude Code) rather than call an API? */
+export const isProcess = m => typeof m?.process === 'string';
 /** The Other card's id: the one manifest whose base URL and model are the player's (custom.json). */
 export const CUSTOM_ID = 'custom';
 /** Hosts a custom base URL may reach over plain http: this computer only (Ollama, LM Studio). */
@@ -103,6 +111,7 @@ export const EFFORT_FIELDS = Object.freeze({
   'anthropic-messages': Object.freeze(['output_config.effort', 'thinking.type', 'thinking.budget_tokens']),
   'openai-responses': Object.freeze(['reasoning.effort']),
   'openai-chat': Object.freeze(['reasoning.effort', 'reasoning_effort']),
+  'claude-code': Object.freeze(['effort']),
 });
 
 // ---- manifests -------------------------------------------------------------------
@@ -217,7 +226,13 @@ export function validateManifest(m) {
     need(m.altAdapter != null, 'defaultRequestOptionsAlt needs an altAdapter');
     need(isObj(m.defaultRequestOptionsAlt) && !hasSamplingParam(m.defaultRequestOptionsAlt), 'defaultRequestOptionsAlt must be an object without sampling parameters');
   }
-  if (m.custom === true) {
+  if (m.process != null) {
+    // A program on this computer that reaches its company itself (the player's Claude Code, signed in by
+    // the player): no address, no hosts, no key, no paths; Spellmind holds no credential for it.
+    need(PROCESSES.includes(m.process) && m.adapter === m.process, `unknown process ${m.process}`);
+    need(m.baseUrl === null && Array.isArray(m.hosts) && m.hosts.length === 0 && m.auth === null && m.paths === null, 'a process provider has no baseUrl, hosts, auth or paths');
+    need(m.local === false && m.keyPattern === null && m.keyRejectPattern == null && m.keyCheck == null && m.custom !== true && m.altAdapter == null, 'a process provider is a cloud one with no key shape');
+  } else if (m.custom === true) {
     // Other (custom.json): the template has no base URL; customManifest fills it from the player's
     // settings, and it must then pass checkCustomUrl and name that one host. The key is optional (a
     // server on this computer takes none), and no key shape routes a paste to it.
@@ -258,7 +273,7 @@ export function validateManifest(m) {
   need(isObj(m.headers), 'headers must be an object');
   // A chat's cache key, sent in this header and as the body's prompt_cache_key (Responses only).
   if (m.cacheKey != null) need(isObj(m.cacheKey) && typeof m.cacheKey.header === 'string' && /^[a-z][a-z0-9_-]*$/.test(m.cacheKey.header) && m.adapter === 'openai-responses', 'cacheKey needs a lowercase header name, on the Responses adapter');
-  need(isObj(m.paths) && typeof m.paths.chat === 'string' && typeof m.paths.models === 'string', 'paths needs chat and models');
+  if (m.process == null) need(isObj(m.paths) && typeof m.paths.chat === 'string' && typeof m.paths.models === 'string', 'paths needs chat and models');
   if (m.keyCheck != null) need(isObj(m.keyCheck) && typeof m.keyCheck.path === 'string', 'keyCheck needs a path');
   const models = m.models;
   if (!isObj(models) || !Array.isArray(models.list)) p.push('models needs a list');
@@ -670,6 +685,8 @@ export function createProvider(manifest, opts = {}) {
     onRequest = null,
     now = Date.now,
   } = opts;
+  // The player's own Claude Code: a program run per request, its own timers and errors (claudecode.mjs).
+  if (isProcess(manifest)) return createClaudeCodeProvider(manifest, { ...opts, timeouts: { ...DEFAULT_TIMEOUTS, ...timeouts } });
   const alt = !!(useAltAdapter && manifest.altAdapter);
   const adapter = ADAPTERS[alt ? manifest.altAdapter : manifest.adapter];
   if (!adapter) throw new Error(`no adapter for ${manifest.id}`);

@@ -108,7 +108,7 @@ function draw(s) {
   const steps = [
     { done: s.wow.ok, text: s.wow.ok ? `WoW folder: ${s.wow.folder}` : 'Pick your WoW: Forever folder.', button: ['Pick the folder', () => $('chooseWow').click()] },
     { done: s.wow.addon.state !== 'missing', text: 'Install the addon (with WoW closed).', button: ['Install', () => $('installAddon').click()] },
-    { done: !!s.ai.ready, text: 'Set up your AI: sign in with your ChatGPT plan, or paste an API key.', button: ['Set it up', () => $('aiPick').closest('section').scrollIntoView({ behavior: 'smooth' })] },
+    { done: !!s.ai.ready, text: 'Set up your AI: sign in with your ChatGPT plan, use Claude Code with your Claude plan, or paste an API key.', button: ['Set it up', () => $('aiPick').closest('section').scrollIntoView({ behavior: 'smooth' })] },
     { done: !!s.run?.hello, text: 'Start WoW and log in: the game says hello here.' },
   ];
   // Shown until the first three are done; the hello is the status card's after that.
@@ -167,16 +167,17 @@ function draw(s) {
   const shown = ais.find(x => x.id === viewing) || using;
   // "ChatGPT plan (sign in)", "Claude (Anthropic API key)", "Other (OpenAI-compatible)": the plan and
   // OpenAI's API key both say ChatGPT, so each says how it connects.
-  const how = (x) => (x.kind === 'signin' ? 'sign in' : x.kind === 'custom' ? 'advanced' : `${x.maker || x.card} API key`);
+  const how = (x) => (x.kind === 'signin' ? 'sign in' : x.kind === 'cli' ? 'Claude Code' : x.kind === 'custom' ? 'advanced' : `${x.maker || x.card} API key`);
   // The one in use that isn't ready says so (the review: "in use" beside "Not signed in").
-  const mark = (x) => (x.current ? (x.ready ? ' · in use' : ` · in use, ${x.kind === 'signin' ? 'not signed in' : 'not set up'}`) : x.ready ? '' : ' · not set up');
+  const mark = (x) => (x.current ? (x.ready ? ' · in use' : ` · in use, ${x.kind === 'signin' || x.kind === 'cli' ? 'not signed in' : 'not set up'}`) : x.ready ? '' : ' · not set up');
   options($('aiPick'), ais.map(x => ({ value: x.id, label: `${x.card} (${how(x)})${mark(x)}` })), shown?.id);
   // Setting up another AI: the one in use still answers until this one works (the review).
   const still = shown && !shown.current && using?.ready ? `Still using ${using.card} until this one works.` : '';
-  for (const id of ['planStill', 'keyStill', 'customStill']) { $(id).textContent = still; $(id).hidden = !still; }
+  for (const id of ['planStill', 'cliStill', 'keyStill', 'customStill']) { $(id).textContent = still; $(id).hidden = !still; }
   showBoxErrors();
 
   $('setupPlan').hidden = shown?.kind !== 'signin';
+  $('setupCli').hidden = shown?.kind !== 'cli';
   $('setupKey').hidden = shown?.kind !== 'key';
   $('setupCustom').hidden = shown?.kind !== 'custom';
   if (shown?.kind === 'signin') {
@@ -184,6 +185,14 @@ function draw(s) {
     $('signIn').hidden = shown.ready || ai.signingIn;
     $('cancelSignIn').hidden = !ai.signingIn;
     $('signOut').hidden = !shown.ready;
+  } else if (shown?.kind === 'cli') {
+    // The player's own Claude Code: found or not, signed in or not (nothing to sign in to here).
+    const c = shown.cli || {};
+    const plan = c.plan ? ` with your Claude ${c.plan.charAt(0).toUpperCase()}${c.plan.slice(1)} plan` : '';
+    fact($('cliState'), shown.ready ? `Claude Code is signed in${plan}${shown.current ? ' and in use' : ''}.` : c.found ? 'Claude Code is installed but not signed in.' : 'Claude Code isn\'t installed, or Spellmind can\'t find it.', shown.ready ? 'good' : c.found ? 'warn' : 'bad');
+    $('checkCli').textContent = shown.ready && !shown.current ? 'Use Claude Code' : 'Check again';
+    $('checkCli').hidden = shown.ready && shown.current;
+    $('openCli').hidden = !!c.found;
   } else if (shown?.kind === 'key') {
     fact($('keyState'), shown.ready ? `Key saved${shown.current ? ' and in use' : ''}.` : `No key yet. ${shown.card}'s keys start like ${(shown.keyExample || 'a long code').replace(/…$/, '')}…`, shown.ready ? 'good' : 'muted');
     $('saveKey').textContent = shown.ready ? 'Replace key' : 'Save key';
@@ -317,7 +326,7 @@ function draw(s) {
 // left nothing to reread). Cleared on success and when the picker moves.
 const boxErr = {};
 function showBoxErrors() {
-  for (const id of ['planErr', 'keyErr', 'customErr', 'wowErr']) {
+  for (const id of ['planErr', 'cliErr', 'keyErr', 'customErr', 'wowErr']) {
     const el = $(id);
     el.textContent = boxErr[id] || '';
     el.hidden = !boxErr[id];
@@ -366,7 +375,7 @@ $('cancelSignIn').addEventListener('click', () => act(null, () => sm.cancelSignI
 // Picking an AI: one that's set up is used at once; another shows how to set it up.
 $('aiPick').addEventListener('change', (e) => {
   viewing = e.target.value;
-  for (const k of ['planErr', 'keyErr', 'customErr']) delete boxErr[k];
+  for (const k of ['planErr', 'cliErr', 'keyErr', 'customErr']) delete boxErr[k];
   const x = (last?.ai?.list || []).find(a => a.id === viewing);
   if (x && x.ready && !x.current) act(null, () => sm.chooseAI(viewing), `Now using ${x.card}.`);
   else if (last) draw(last);
@@ -392,6 +401,8 @@ $('saveKey').addEventListener('click', saveKey);
 $('keyInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') saveKey(); });
 $('removeKey').addEventListener('click', () => act($('removeKey'), () => sm.removeKey(viewing), 'Key removed.', { box: 'keyErr' }));
 $('openKeys').addEventListener('click', () => act(null, () => sm.openKeysPage(viewing)));
+$('openCli').addEventListener('click', () => act(null, () => sm.openKeysPage(viewing)));
+$('checkCli').addEventListener('click', () => act($('checkCli'), () => sm.checkCLI(viewing), 'Now using Claude Code.', { box: 'cliErr', busyText: 'Checking…' }));
 $('connectCustom').addEventListener('click', () => act($('connectCustom'),
   () => { const key = $('customKey').value; $('customKey').value = ''; return sm.connectCustom({ baseUrl: $('customUrl').value, model: $('customModel').value, maxTokens: $('customMaxTokens').value, key }); },
   'Connected and working.', { box: 'customErr', busyText: 'Testing…' }));

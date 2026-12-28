@@ -154,6 +154,7 @@ As published (Markdown), 2026-11-14; the quest route added for 0.5.0 (2026-11-19
 >
 > **Your AI, your choice:**
 > - A **ChatGPT plan** (Plus or Pro): sign in in your browser, with no API key.
+> - A **Claude plan** (Pro or Max), through Claude Code on your PC, with no API key. Replies use your plan's monthly Agent SDK credit.
 > - An **API key** for **Claude**, **ChatGPT**, **Grok** or **Gemini**.
 > - **Other:** OpenRouter, Groq, or a model on your own PC with Ollama or LM Studio.
 >

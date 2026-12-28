@@ -34,7 +34,7 @@ Spellmind is two parts: an addon in World of Warcraft: Forever, and a small app 
 ### What it does
 
 - Installs the app for your Windows account only, in `%LOCALAPPDATA%\Programs\spellmind-desktop`, with Start menu and desktop shortcuts.
-- Starts the app, which finds your WoW: Forever folder and walks you through setting up your AI: sign in with your ChatGPT plan, or paste an API key.
+- Starts the app, which finds your WoW: Forever folder and walks you through setting up your AI: sign in with your ChatGPT plan, use Claude Code with your Claude plan, or paste an API key.
 - **Installs the addon** into your WoW folder if it isn't there (with WoW closed), and keeps it up to date. It never replaces a newer addon, from CurseForge for example, with an older one.
 - **Starts with Windows,** quietly in the tray by the clock, so it's there when you play. You can turn this off in the app.
 - **Keeps your settings** in `%APPDATA%\Spellmind`, and its log in `%APPDATA%\Spellmind\logs` (7 days, no keys, no questions or answers).

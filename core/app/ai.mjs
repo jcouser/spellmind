@@ -1,6 +1,9 @@
 // Choosing the AI in the desktop app (docs/milestone-3.md): every AI the core can talk to, each set
 // up its own way, and the one the link uses.
 //   - The ChatGPT plan: the browser sign-in (main.mjs, core/ai/signin).
+//   - The Claude plan: the player's own Claude Code (providers/claudecode.mjs), installed and signed in by
+//     the player; nothing to sign in to here. Ready when `claude auth status` says signed in (checked at
+//     most every CLI_CHECK_MS, or at once on recheck).
 //   - Anthropic, OpenAI, xAI, Google: an API key, pasted into the window's field and sent once (reading
 //     the clipboard failed for the player, 2026-11-13). Its shape tells the AI (providers/keytext.mjs); a
 //     live call tests it (the models list); only then is it kept in the OS credential store.
@@ -8,17 +11,20 @@
 //     an optional key, tested the same way.
 // Nothing here logs a key; a result never carries one.
 //
-//   createAISetup({ manifests, keystore, signInFor, fetchFor }) → {
+//   createAISetup({ manifests, keystore, signInFor, fetchFor, cliFor }) → {
 //     list(cfg) → [{ id, card, maker, kind, ready, current, keyExample, keysUrl }]
 //     pasteKey(cfg, text) → { ok, cfg, id, card } | { ok: false, error, detail }
 //     removeKey(cfg, id) → { ok }
 //     connectCustom(cfg, { baseUrl, model }, keyText|null) → { ok, cfg } | { ok: false, error, detail, models? }
 //     choose(cfg, id) → { ok, cfg } | { ok: false, error }
+//     recheck(cfg, id) → { ok, cfg } | { ok: false, error, detail }   (the Claude plan: look again, use it when ready)
 //   }
-import { createProvider, customManifest, checkCustomUrl, CUSTOM_MODEL_RE, CUSTOM_MAX_TOKENS, customMaxTokens, modelAvailable, isSignIn, userLine } from '../ai/providers/index.mjs';
+import { createProvider, customManifest, checkCustomUrl, CUSTOM_MODEL_RE, CUSTOM_MAX_TOKENS, customMaxTokens, modelAvailable, isSignIn, isProcess, userLine } from '../ai/providers/index.mjs';
 import { pasteShape } from '../ai/providers/keytext.mjs';
 
-const kindOf = (m) => (m.custom ? 'custom' : isSignIn(m) ? 'signin' : 'key');
+const kindOf = (m) => (m.custom ? 'custom' : isSignIn(m) ? 'signin' : isProcess(m) ? 'cli' : 'key');
+/** How long what Claude Code said of its sign-in is trusted before asking it again. */
+export const CLI_CHECK_MS = 60000;
 
 /** The settings for a new AI: its own model and thinking unless the old ones are its too. */
 function switchTo(cfg, m) {
@@ -31,7 +37,7 @@ function switchTo(cfg, m) {
   return next;
 }
 
-export function createAISetup({ manifests, keystore, signInFor = () => null, fetchFor = () => globalThis.fetch } = {}) {
+export function createAISetup({ manifests, keystore, signInFor = () => null, fetchFor = () => globalThis.fetch, cliFor = (m) => createProvider(m), now = Date.now } = {}) {
   const byId = (id) => manifests.find(m => m.id === id) || null;
   const template = manifests.find(m => m.custom === true) || null;
   const errorWords = (m, e) => { const l = userLine(e, { provider: m?.name || 'your AI', product: 'Spellmind' }); return `${l.headline} ${l.detail}`.trim(); };
@@ -42,9 +48,27 @@ export function createAISetup({ manifests, keystore, signInFor = () => null, fet
     return provider.validate();
   }
 
+  // Claude Code's own word on whether it's installed and signed in, kept a minute: the window asks often.
+  const cliSeen = new Map(); // id -> { at, s }
+  const cliAsking = new Map(); // id -> the question in flight, shared by the window's overlapping refreshes
+  async function cliStatus(m, { fresh = false } = {}) {
+    const had = cliSeen.get(m.id);
+    if (!fresh && had && now() - had.at < CLI_CHECK_MS) return had.s;
+    if (cliAsking.has(m.id)) return cliAsking.get(m.id);
+    const asking = (async () => {
+      let s;
+      try { s = await cliFor(m).status(); } catch { s = { found: false, loggedIn: false }; }
+      cliSeen.set(m.id, { at: now(), s });
+      return s;
+    })().finally(() => cliAsking.delete(m.id));
+    cliAsking.set(m.id, asking);
+    return asking;
+  }
+
   async function ready(m, cfg) {
     const kind = kindOf(m);
     try {
+      if (kind === 'cli') return !!(await cliStatus(m)).loggedIn;
       if (kind === 'signin') { const s = signInFor(m); return s ? !!(await s.signedIn()) : false; }
       if (kind === 'custom') return !!(template && customManifest(template, cfg.custom));
       return !!(await keystore.get(m.id));
@@ -64,6 +88,7 @@ export function createAISetup({ manifests, keystore, signInFor = () => null, fet
         current: m.id === current,
         keyExample: m.keyExample || null,
         keysUrl: m.links?.keys || null,
+        ...(kindOf(m) === 'cli' ? { cli: await (async () => { const c = await cliStatus(m); return { found: !!c.found, plan: c.plan || null, method: c.method || null }; })() } : {}),
         ...(m.custom && cfg.custom ? { custom: { baseUrl: cfg.custom.baseUrl, model: cfg.custom.model, ...(cfg.custom.keyHost ? { keyHost: cfg.custom.keyHost } : {}), ...(customMaxTokens(cfg.custom.maxTokens) ? { maxTokens: cfg.custom.maxTokens } : {}) } } : {}),
       });
     }
@@ -76,7 +101,7 @@ export function createAISetup({ manifests, keystore, signInFor = () => null, fet
       const detail = {
         clipboard_empty: 'The box is empty. Paste your API key in it first.',
         not_a_key: 'That isn\'t an API key. Copy the key itself from your AI\'s site and paste it in the box.',
-        subscription_token: 'That\'s a Claude sign-in token, which other apps can\'t use. Make an API key on Claude\'s console instead.',
+        subscription_token: 'That\'s a Claude sign-in token, which other apps can\'t use. Make an API key on Claude\'s console, or pick Claude plan to use your plan through Claude Code.',
         admin_key: 'That\'s an admin key, which can\'t send messages. Make a regular API key.',
         custom_key: 'That\'s an OpenRouter key: set it up under Other, with OpenRouter\'s address.',
       }[shape.reason] || 'That key isn\'t one Spellmind recognises.';
@@ -101,7 +126,7 @@ export function createAISetup({ manifests, keystore, signInFor = () => null, fet
 
   async function removeKey(cfg, id) {
     const m = byId(id);
-    if (!m || kindOf(m) === 'signin') return { ok: false, error: 'not_a_key_ai' };
+    if (!m || kindOf(m) !== 'key') return { ok: false, error: 'not_a_key_ai' };
     await keystore.delete(id);
     return { ok: true };
   }
@@ -169,5 +194,15 @@ export function createAISetup({ manifests, keystore, signInFor = () => null, fet
     return { ok: true, cfg: switchTo(cfg, m.custom ? customManifest(template, cfg.custom) : m) };
   }
 
-  return { list, pasteKey, removeKey, connectCustom, disconnectCustom, choose };
+  // The Claude plan: ask Claude Code again (the player just installed it or signed in), and use it when it's ready.
+  async function recheck(cfg = {}, id) {
+    const m = byId(id);
+    if (!m || m.hidden || kindOf(m) !== 'cli') return { ok: false, error: 'unknown_ai' };
+    const s = await cliStatus(m, { fresh: true });
+    if (!s.found) return { ok: false, error: 'cli_missing', detail: `${m.name} isn't installed on this computer, or Spellmind can't find it. Install it, then click Check again.` };
+    if (!s.loggedIn) return { ok: false, error: 'cli_signed_out', detail: `${m.name} is installed but not signed in. Run claude in a terminal, sign in with your Claude plan, then click Check again.` };
+    return { ok: true, cfg: switchTo(cfg, m), plan: s.plan || null };
+  }
+
+  return { list, pasteKey, removeKey, connectCustom, disconnectCustom, choose, recheck };
 }

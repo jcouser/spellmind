@@ -152,7 +152,7 @@
       "Never send temperature, top_p or top_k: Sonnet 5 and 4.7+ models reject them."
     ],
     "playerNotes": [
-      "A Claude Pro or Max subscription isn’t an API key and doesn’t include API credit.",
+      "A Claude Pro or Max plan isn’t an API key. To use your plan, pick Claude plan, which runs Claude Code.",
       "New Console accounts get a small starter credit."
     ],
     "sources": ["S1", "S11", "S12", "S13", "S19"]

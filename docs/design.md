@@ -11,7 +11,7 @@
 - Advice grounded in *this* character: class, spec, level, gear, talents, bags, professions, reputation.
 - Accurate game facts. The AI looks things up instead of recalling vanilla-era stats from memory.
 - Always-available chat in game, plus proactive nudges at the right moments.
-- Run on the AI the player already pays for: ChatGPT subscription sign-in, BYOK API keys, or a local model.
+- Run on the AI the player already pays for: ChatGPT subscription sign-in, the Claude plan through the player's own Claude Code, BYOK API keys, or a local model.
 
 ## Non-goals
 
@@ -32,6 +32,7 @@
 4. Every AI NeverQuestAlone offers, from day one (inherited from the fork):
    - API key: Claude, ChatGPT, Grok, Gemini.
    - ChatGPT plan sign-in.
+   - Claude plan, through the player's own Claude Code (added 2026-12-25, a CurseForge question): `claude -p` run per reply, `core/ai/providers/claudecode.mjs`.
    - Other: any OpenAI-compatible service (OpenRouter, Groq, Together), or a local or home-network model (Ollama, LM Studio).
 
 **Next**
@@ -120,7 +121,7 @@ Rule: each feature's data is researched when that feature is built (what the cli
 
 - **Accuracy.** Wrong stats or drop sources cost the player time. Mitigate with tools plus citing the data source in replies.
 - **Policy.** Stay strictly advisory. Re-check Blizzard's add-on policy as features grow.
-- **Subscription terms.** ChatGPT sign-in relies on OpenAI's support for third-party use and the Codex public client ID, which could change. Keep BYOK as the fallback. Claude stays API-key only (Anthropic disallows subscription OAuth in third-party apps).
+- **Subscription terms.** ChatGPT sign-in relies on OpenAI's support for third-party use and the Codex public client ID, which could change. Keep BYOK as the fallback. Claude: no Claude.ai sign-in in Spellmind, ever (Anthropic bars third-party apps from offering it or handling plan credentials). The Claude plan card runs the player's own unmodified Claude Code, signed in by the player, which Anthropic's legal page allows (read 2026-12-25). It uses the plan's monthly Agent SDK credit at API prices, and it runs outside Spellmind's egress guard: Spellmind can't limit where Claude Code connects. If Anthropic changes that, the card goes and BYOK stays.
 - **Client churn.** Forever is in beta: APIs move, and SavedVariables sometimes get wiped. Keep nothing irreplaceable in game.
 - **Cost and limits.** Large state plus tool calls burn tokens and plan quota. Use caching, compact state and per-feature budgets.
 

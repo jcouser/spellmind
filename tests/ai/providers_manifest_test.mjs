@@ -23,9 +23,9 @@ const IDS = ['anthropic', 'openai', 'chatgpt', 'xai', 'google'];
 // and these files go out with the public tree (security review SR-02).
 const AT = '@';
 
-test('the six manifests load (four keyed AIs, the ChatGPT plan and Other\'s template), pass the schema and are frozen', () => {
+test('the seven manifests load (four keyed AIs, the ChatGPT plan, the Claude plan through Claude Code and Other\'s template), pass the schema and are frozen', () => {
   const ms = loadManifests();
-  assert.deepEqual([...ms.map(m => m.id)].sort(), [...IDS, 'custom'].sort());
+  assert.deepEqual([...ms.map(m => m.id)].sort(), [...IDS, 'claude-code', 'custom'].sort());
   for (const m of ms) {
     assert.deepEqual(validateManifest(m), [], m.id);
     assert.ok(Object.isFrozen(m) && Object.isFrozen(m.models) && Object.isFrozen(m.defaultRequestOptions), `${m.id} frozen`);
@@ -33,9 +33,9 @@ test('the six manifests load (four keyed AIs, the ChatGPT plan and Other\'s temp
   }
 });
 
-test('setup offers exactly six, in order: Claude, ChatGPT, ChatGPT plan, Grok, Gemini, Other; OpenRouter, Ollama and LM Studio are no AIs of their own', () => {
+test('setup offers exactly seven, in order: Claude, Claude plan, ChatGPT, ChatGPT plan, Grok, Gemini, Other; OpenRouter, Ollama and LM Studio are no AIs of their own', () => {
   const cards = loadManifests().filter(m => !m.hidden && m.display?.card).sort((a, b) => a.display.order - b.display.order);
-  assert.deepEqual(cards.map(m => m.display.card), ['Claude', 'ChatGPT', 'ChatGPT plan', 'Grok', 'Gemini', 'Other']);
+  assert.deepEqual(cards.map(m => m.display.card), ['Claude', 'Claude plan', 'ChatGPT', 'ChatGPT plan', 'Grok', 'Gemini', 'Other']);
   for (const id of ['openrouter', 'ollama', 'lmstudio']) assert.equal(getManifest(id), null, id);
   assert.equal(Object.hasOwn(ADAPTERS, 'ollama'), false, 'Ollama is reached through its OpenAI-compatible address');
   assert.equal(Object.hasOwn(ADAPTERS, 'gemini'), false, 'Gemini is reached through its OpenAI-compatible address');
@@ -420,9 +420,11 @@ test('provider ids live in the manifests alone (SY-14): their links are https an
   const visible = loadManifests().filter(m => !m.hidden);
   assert.deepEqual(providerIds(visible), visible.map(m => m.id));
   for (const [id, url] of Object.entries(providerLinks(visible))) assert.match(url, /^https:\/\//, id);
-  for (const m of visible.filter(x => !x.local && !x.custom && !x.auth?.signIn)) for (const k of ['keys', 'billing', 'limits', 'privacy', 'terms']) assert.ok(m.links[k], `${m.id}.${k}`);
+  for (const m of visible.filter(x => !x.local && !x.custom && !x.auth?.signIn && !x.process)) for (const k of ['keys', 'billing', 'limits', 'privacy', 'terms']) assert.ok(m.links[k], `${m.id}.${k}`);
   // A plan that signs in has no key or billing page: its plans, its usage, its privacy and terms.
   for (const m of visible.filter(x => x.auth?.signIn)) for (const k of ['plans', 'usage', 'privacy', 'terms']) assert.ok(m.links[k], `${m.id}.${k}`);
+  // A plan through a program on this computer (Claude Code): where to install it, and the plan's pages.
+  for (const m of visible.filter(x => x.process)) for (const k of ['install', 'plans', 'usage', 'privacy', 'terms']) assert.ok(m.links[k], `${m.id}.${k}`);
   assert.deepEqual(Object.keys(getManifest('custom').links), ['verified'], 'Other\'s service has no pages the app knows');
   // No hand-kept list of the AIs anywhere else in Spellmind's code: the manifests are the one list.
   const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..'); // a URL's pathname isn't a Windows path

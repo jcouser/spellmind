@@ -47,7 +47,7 @@ The route follows the roads players walk, so every player's route gets better as
 The app looks up auction house prices for your bags' items at [Forever AH](https://forever-ah.com), which reads WoW: Forever's auction houses from Blizzard's Battle.net API about hourly. The tooltips, the Gold tab and your AI use them.
 
 - **Sent:** item numbers and which house, nothing else: not your character, not your realm, not your gold.
-- **Which house:** WoW: Forever numbers its houses, it doesn't name them by realm. The app starts with your region's pool ("all US houses"), then finds your own by comparing your faction's houses' prices with Auctionator's last scan of yours, if you use Auctionator. The match is kept in `%APPDATA%Spellmindmarket.json`. You can pick a house, or turn it off, under "Prices from" in the app.
+- **Which house:** WoW: Forever numbers its houses, it doesn't name them by realm. The app starts with your region's pool ("all US houses"), then finds your own by comparing your faction's houses' prices with Auctionator's last scan of yours, if you use Auctionator: your bag items' scan prices and up to 30 other items scanned within a day (item numbers and prices only), checked again when they change. The match is kept in `%APPDATA%Spellmindmarket.json`. You can pick a house, or turn it off, under "Prices from" in the app.
 - Forever AH's own terms and privacy cover the connection.
 
 ## What stays on your PC

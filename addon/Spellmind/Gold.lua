@@ -131,6 +131,49 @@ function GL.ScanPrice(id)
 	return p and p > 0 and math.floor(p) or nil
 end
 
+-- Auctionator's fresh scan prices of items beyond the bags, so the app can tell the player's own
+-- auction house from the others (seen 2026-12-28: a house found on Dec 5 from three bag items was
+-- the wrong one, 64s where the player's house sold at 16s, and the bags then held only two scanned
+-- items). The items: the whole house's list (Prices.lua) and the bags' kept prices, each scanned at
+-- most SCAN_AGE_DAYS ago, at most SCANS_MAX spread across them. Worked out at most every SCANS_EVERY
+-- seconds (thousands of lookups). → { { id, copper }, ... } or nil.
+GL.SCANS_MAX = 30
+GL.SCAN_AGE_DAYS = 1
+GL.SCANS_EVERY = 60
+function GL.Scans()
+	local api = AH()
+	if not api then return nil end
+	local t = type(GetTime) == "function" and GetTime() or 0
+	if GL.scans and GL.scansAt and t - GL.scansAt < GL.SCANS_EVERY then return GL.scans end
+	local ids, seen = {}, {}
+	local function Add(id)
+		id = tonumber(id)
+		if id and not seen[id] then seen[id] = true ids[#ids + 1] = id end
+	end
+	local D = rawget(_G, "SpellmindPricesData")
+	if type(D) == "table" and type(D.items) == "table" then for id in pairs(D.items) do Add(id) end end
+	local P = ns.db and type(ns.db.prices) == "table" and type(ns.db.prices.items) == "table" and ns.db.prices.items
+	if P then for id in pairs(P) do Add(id) end end
+	table.sort(ids)
+	local age = type(api.GetAuctionAgeByItemID) == "function" and api.GetAuctionAgeByItemID or nil
+	local fresh = {}
+	for _, id in ipairs(ids) do
+		local p = tonumber((ns.Try(api.GetAuctionPriceByItemID, GL.CALLER, id)))
+		if p and p > 0 then
+			local days = age and tonumber((ns.Try(age, GL.CALLER, id)))
+			if not age or (days and days <= GL.SCAN_AGE_DAYS) then fresh[#fresh + 1] = { id, math.floor(p) } end
+		end
+	end
+	local out = fresh
+	if #fresh > GL.SCANS_MAX then
+		out = {}
+		local step = #fresh / GL.SCANS_MAX
+		for i = 0, GL.SCANS_MAX - 1 do out[#out + 1] = fresh[math.floor(i * step) + 1] end
+	end
+	GL.scans, GL.scansAt = #out > 0 and out or nil, t
+	return GL.scans
+end
+
 -- The app's auction house prices (core/market/market.mjs, from Forever AH; the player, 2026-12-05):
 -- the slot's bridge.prices, kept through /reload (SpellmindDB.prices = { house, at, items = { [id] =
 -- { lowest, market } } }). Its house: "all US houses", or "your house (#110)" once found.
@@ -178,8 +221,8 @@ function GL.FullState()
 	return nil
 end
 -- An item's price: { min, market, house, at } or nil. The bags' (live, in the slot), else the whole
--- house's the app writes into Prices.lua (SpellmindPricesData: { house, at, items = { [id] = market } },
--- read at login and /reload), for loot and the rest.
+-- house's the app writes into Prices.lua (SpellmindPricesData: { house, at, items = { [id] = market },
+-- low = { [id] = cheapest listing } }, read at login and /reload), for loot and the rest.
 function GL.Price(id)
 	local P = ns.db and type(ns.db.prices) == "table" and ns.db.prices
 	local e = P and type(P.items) == "table" and P.items[tonumber(id) or -1]
@@ -187,7 +230,9 @@ function GL.Price(id)
 		local D = rawget(_G, "SpellmindPricesData")
 		local v = type(D) == "table" and type(D.items) == "table" and tonumber(D.items[tonumber(id) or -1])
 		if not v or v <= 0 then return nil end
-		return { min = v, market = v, house = type(D.house) == "string" and D.house or nil, at = tonumber(D.at) }
+		-- low: the cheapest listing then, where it isn't the market value (an older Prices.lua has none).
+		local low = type(D.low) == "table" and tonumber(D.low[tonumber(id)]) or nil
+		return { min = low and low > 0 and low or v, market = v, house = type(D.house) == "string" and D.house or nil, at = tonumber(D.at) }
 	end
 	return { min = e[1], market = (e[2] or 0) > 0 and e[2] or nil, house = P.house, at = P.at }
 end

@@ -112,9 +112,9 @@ test('Gold: the app\'s auction house prices (Forever AH) without Auctionator, ke
   const plain = t => String(t).replace(/\|c[0-9a-f]{8}|\|r/g, '');
   const ahp = (link, data = '{ lines = {} }') => Object.values(vm.json(`{ NS.Tooltip.AHPrice(${link}, ${data}) }`) || {}).map(plain);
   const line = ahp('STUB.ItemLink(2318)').join(' = ');
-  assert.equal(line, 'Auction = 2s (market 2s 60c)', 'its own line: the cheapest listing, then the market value (the player, 2026-12-28: "show both prices")');
+  assert.equal(line, 'Auction = 2s (2-week avg 2s 60c)', 'its own line: the cheapest listing, then the market value (the player, 2026-12-28: "show both prices")');
   vm.run('GetCoinTextureString = function(c) return "C" .. c end');
-  assert.equal(ahp('STUB.ItemLink(2318)')[1], 'C200 (market C260)', 'the game\'s coin icons when it has them');
+  assert.equal(ahp('STUB.ItemLink(2318)')[1], 'C200 (2-week avg C260)', 'the game\'s coin icons when it has them');
   vm.run('GetCoinTextureString = nil');
   assert.doesNotMatch(line, /sold/);
   assert.deepEqual(ahp('STUB.ItemLink(2589)'), ['Auction', '50c'], 'no market value: the lowest alone');
@@ -122,7 +122,7 @@ test('Gold: the app\'s auction house prices (Forever AH) without Auctionator, ke
   assert.deepEqual(ahp('STUB.ItemLink(2318)', '{ lines = { { leftText = "Soulbound" } } }'), [], 'soulbound: none');
   // Holding Shift: the stack's (its guid, as a bag slot's tooltip has it).
   vm.run('C_Item.GetItemLocation = function(g) return g == "G1" and { g = g } or nil end; C_Item.GetStackCount = function(loc) return 20 end; STUB.shift = true');
-  assert.match(ahp('STUB.ItemLink(2318)', '{ lines = {}, guid = "G1" }').join(' = '), /^Auction x20 = 40s \(market 52s\)$/);
+  assert.match(ahp('STUB.ItemLink(2318)', '{ lines = {}, guid = "G1" }').join(' = '), /^Auction x20 = 40s \(2-week avg 52s\)$/);
   // Seen on Forever: no guid way. The button the tooltip is for: the game's bag button (its bag and
   // slot: 12 Light Leather in bag 0, slot 2), else the count on its icon (Baganator's).
   vm.run('C_Item.GetItemLocation = nil');
@@ -155,10 +155,10 @@ test('Gold: the app\'s auction house prices (Forever AH) without Auctionator, ke
   vm.run('SpellmindPricesData = { house = "your house (#123)", at = 1, items = { [4306] = 205, [2318] = 999 } }');
   assert.deepEqual(ahp('"|Hitem:4306::::|h[Silk Cloth]|h"'), ['Auction', '2s 5c'], 'loot: the file\'s price');
   vm.run('NS.Gold.TakePrices({ house = "all US houses", items = { { 2318, 200, 260 } } })');
-  assert.deepEqual(ahp('STUB.ItemLink(2318)'), ['Auction', '2s (market 2s 60c)'], 'the bags\' live one first');
+  assert.deepEqual(ahp('STUB.ItemLink(2318)'), ['Auction', '2s (2-week avg 2s 60c)'], 'the bags\' live one first');
   // The file's cheapest listing beside its market value (low), where they differ.
   vm.run('SpellmindPricesData = { house = "your house (#110)", at = 1, items = { [4481] = 2562, [4306] = 205 }, low = { [4481] = 1585 } }');
-  assert.deepEqual(ahp('"|Hitem:4481::::|h[Cresting Charm]|h"'), ['Auction', '15s 85c (market 25s 62c)']);
+  assert.deepEqual(ahp('"|Hitem:4481::::|h[Cresting Charm]|h"'), ['Auction', '15s 85c (2-week avg 25s 62c)']);
   assert.deepEqual(ahp('"|Hitem:4306::::|h[Silk Cloth]|h"'), ['Auction', '2s 5c'], 'no cheapest listing apart: one price');
   vm.run('SpellmindPricesData = nil');
 });

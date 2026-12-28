@@ -355,13 +355,14 @@ function T.AHPrice(link, data, tooltip)
 	if not p or Soulbound(data) then return nil end
 	local n = (type(IsShiftKeyDown) == "function" and IsShiftKeyDown()) and StackOf(data, tooltip) or 1
 	-- The cheapest listing, then the market value in grey (the player, 2026-12-28: "show both prices";
-	-- the market value alone, a few days' average, read 25s where the house sold at 16s). One when
-	-- they're the same or only one is known. In coin icons like the game's other price lines.
+	-- the market value alone read 25s where the house sold at 16s), named "2-week avg" (the player, the
+	-- same day): Forever AH's 14-day average of each day's 10th-percentile price, recent days counting
+	-- more. One when they're the same or only one is known. In coin icons like the game's other price lines.
 	local low, market = p.min, p.market
 	local function C(v) return T.Coins(math.floor(v * n + 0.5)) end
 	local left = "Auction" .. (n > 1 and (" x" .. n) or "")
 	if low and market and math.floor(low * n + 0.5) ~= math.floor(market * n + 0.5) then
-		return left, C(low) .. " |cff9d9d9d(market|r " .. C(market) .. "|cff9d9d9d)|r"
+		return left, C(low) .. " |cff9d9d9d(2-week avg|r " .. C(market) .. "|cff9d9d9d)|r"
 	end
 	return left, C(low or market)
 end

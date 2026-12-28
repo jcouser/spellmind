@@ -78,6 +78,9 @@ export const DETECT_MIN = 3; // items priced both in the scan and at a house, to
 export const DETECT_CLOSE = 0.25; // the best house's typical difference at most this (log ratio, about 28%)
 export const DETECT_CLEAR = 0.7; // and this much below the next best's
 export const DETECT_RETRY_MS = 6 * 60 * 60 * 1000; // a match not found: tried again after this
+// A house found is checked again against newer scans (seen 2026-12-28: one found on Dec 5 was wrong,
+// and kept for three weeks): when the scan prices changed, at most this often.
+export const RECHECK_MS = 30 * 60 * 1000;
 // WoW's GetCurrentRegion(): 1 Americas, 2 Korea, 3 Europe, 4 Taiwan.
 export const REGIONS = { 1: 'us', 2: 'kr', 3: 'eu', 4: 'tw' };
 
@@ -161,16 +164,35 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
     return (Array.isArray(items) ? items : []).filter(it => Number.isInteger(it?.id) && !it.bound && (it.q ?? 1) > 0);
   }
 
-  // The player's own house, from their scan: each of their faction's houses against it.
-  async function detect(list, region, faction, items) {
+  // What the player's own scan says of prices: the bag items' scan prices and the addon's fresh scans
+  // of other items (bags.scans), one per item → [{ id, scan }].
+  function scanPrices(game) {
+    const out = new Map();
+    for (const it of bagItems(game)) if (num(it.scan) > 0 && !out.has(it.id)) out.set(it.id, it.scan);
+    const extra = game?.state?.bags?.scans;
+    for (const p of Array.isArray(extra) ? extra : []) {
+      if (Array.isArray(p) && Number.isInteger(p[0]) && num(p[1]) > 0 && !out.has(p[0])) out.set(p[0], p[1]);
+    }
+    return [...out].slice(0, IDS_PER_REQUEST).map(([id, scan]) => ({ id, scan }));
+  }
+
+  // The player's own house, from their scan: each of their faction's houses against it. A house found
+  // is kept, and checked again when the scan prices changed (RECHECK_MS at most): another house that
+  // clearly fits them better takes its place (a wrong match, or a character on another realm).
+  async function detect(list, region, faction, game) {
     const id = `${region}:${faction}`;
-    if (saved.found[id]) return saved.found[id].key;
-    if (saved.tried[id] && now() - saved.tried[id] < DETECT_RETRY_MS) return null;
-    const scanned = items.filter(it => num(it.scan) > 0);
-    if (scanned.length < DETECT_MIN) return null;
+    const had = saved.found[id] || null;
+    const scanned = scanPrices(game);
+    const sig = scanned.map(it => `${it.id}:${it.scan}`).join(',');
+    if (had) {
+      if (scanned.length < DETECT_MIN || sig === had.sig || (had.checked && now() - had.checked < RECHECK_MS)) return had.key;
+    } else {
+      if (saved.tried[id] && now() - saved.tried[id] < DETECT_RETRY_MS) return null;
+      if (scanned.length < DETECT_MIN) return null;
+    }
     const candidates = ofFaction(list, region, faction);
-    if (!candidates.length) return null;
-    const ids = scanned.map(it => it.id).slice(0, IDS_PER_REQUEST);
+    if (!candidates.length) return had ? had.key : null;
+    const ids = scanned.map(it => it.id);
     const scores = [];
     for (const h of candidates) {
       const p = await market(h.house_key, ids);
@@ -179,9 +201,20 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
     }
     scores.sort((a, b) => a.d - b.d);
     const [best, next] = scores;
+    const clear = best && best.d <= DETECT_CLOSE && (!next || best.d <= next.d * DETECT_CLEAR);
+    if (had) {
+      if (clear && best.key !== had.key) {
+        saved.found[id] = { key: best.key, at: now(), checked: now(), sig };
+        log('market-house-moved', { region, faction, from: had.key, key: best.key, items: best.n });
+      } else {
+        saved.found[id] = { ...had, checked: now(), sig };
+      }
+      save();
+      return saved.found[id].key;
+    }
     saved.tried[id] = now();
-    if (best && best.d <= DETECT_CLOSE && (!next || best.d <= next.d * DETECT_CLEAR)) {
-      saved.found[id] = { key: best.key, at: now() };
+    if (clear) {
+      saved.found[id] = { key: best.key, at: now(), checked: now(), sig };
       log('market-house-found', { region, faction, key: best.key, items: best.n });
       save();
       return best.key;
@@ -205,7 +238,7 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
     if (!region) return null;
     const all = pool(list, region);
     if (want === 'auto' && faction) {
-      const k = await detect(list, region, faction, bagItems(game));
+      const k = await detect(list, region, faction, game);
       const h = k && byKey(k);
       if (h) return { key: h.house_key, label: `your house (#${h.house_id})`, kind: 'found' };
     }
@@ -262,6 +295,11 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
 
   // For the AI: each bag item's prices beside it (copper), and which house.
   function enrich(game) {
+    // The scans are for finding the house, not for the AI.
+    if (game?.state?.bags && 'scans' in game.state.bags) {
+      const { scans, ...bags } = game.state.bags;
+      game = { ...game, state: { ...game.state, bags } };
+    }
     if (!house || !game?.state?.bags?.items || setting() === 'off') return game;
     const items = game.state.bags.items.map((it) => {
       const p = prices.get(it?.id);
@@ -421,6 +459,10 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
     const ids = [...full.items.keys()].sort((a, b) => a - b);
     const lines = [];
     for (let i = 0; i < ids.length; i += 20) lines.push(ids.slice(i, i + 20).map(id => `[${id}]=${full.items.get(id)}`).join(','));
+    // The cheapest listing, where it isn't the market value (the tooltip shows both).
+    const lowIds = ids.filter(id => full.lows?.get(id) > 0 && full.lows.get(id) !== full.items.get(id));
+    const lw = [];
+    for (let i = 0; i < lowIds.length; i += 20) lw.push(lowIds.slice(i, i + 20).map(id => `[${id}]=${full.lows.get(id)}`).join(','));
     // Names (a Lua string: quotes, backslashes and control characters escaped) and qualities other than
     // common, for the Market tab's search.
     const esc = t => t.replace(/[\\"]/g, c => `\\${c}`).replace(/[\x00-\x1f]/g, ' ');
@@ -437,7 +479,7 @@ export function createMarket({ fetch, file = null, now = Date.now, log = () => {
     for (let i = 0; i < gearIds.length; i += 10) {
       gr.push(gearIds.slice(i, i + 10).map((id) => { const m = full.meta.get(id); return `[${id}]={${m.c},${m.s},${m.r},${m.l}}`; }).join(','));
     }
-    return `${head}SpellmindPricesData = { house = "${label}", at = ${full.at ?? 'nil'}, stamp = ${Math.floor(fullAt / 1000)}, items = {\n${lines.join(',\n')}\n}, names = {\n${nm.join(',\n')}\n}, quality = {\n${ql.join(',\n')}\n}, gear = {\n${gr.join(',\n')}\n} }\n`;
+    return `${head}SpellmindPricesData = { house = "${label}", at = ${full.at ?? 'nil'}, stamp = ${Math.floor(fullAt / 1000)}, items = {\n${lines.join(',\n')}\n}, low = {\n${lw.join(',\n')}\n}, names = {\n${nm.join(',\n')}\n}, quality = {\n${ql.join(',\n')}\n}, gear = {\n${gr.join(',\n')}\n} }\n`;
   }
   // ---- For the AI: the items a question names, priced (the player, 2026-12-06: "price lookup via
   // AI"). Matched here against the whole house's names (the question never leaves the app; Forever

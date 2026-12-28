@@ -31,7 +31,7 @@ export const PART_JSON_MAX = 8000;
 /** A z=1 body (base64) the service takes: at most this many characters (the strip's own cap is 2,900). */
 export const PART_BODY_MAX = 4096;
 /** The lists' caps: the addon's own, so a forged part can't be longer than a real one. */
-export const LIST_MAX = Object.freeze({ gearItems: 19, gearEmpty: 19, bagItems: 40, quests: 100, obj: 5, rep: 40, nodes: 60, skills: 25, spellTabs: 8, spells: 100, nextSpells: 10, trainer: 10, worldNpcs: 20, flights: 40, sells: 10, omitted: 16, focusObj: 8, rewards: 6 });
+export const LIST_MAX = Object.freeze({ gearItems: 19, gearEmpty: 19, bagItems: 40, quests: 100, obj: 5, rep: 40, nodes: 60, skills: 25, spellTabs: 8, spells: 100, nextSpells: 10, trainer: 10, worldNpcs: 20, flights: 40, sells: 10, omitted: 16, focusObj: 8, rewards: 6, scans: 30 });
 export const SID_RE = /^[0-9a-f]{16}$/;
 export const STATE_FILE = 'charstate.json';
 const SEQ_RE = /^\d{1,12}$/;
@@ -54,6 +54,8 @@ const NODE = { id: int, name: str, r: int, max: int };
 const GEAR_ITEM = { slot: intIn(0, 19), id: int, name: str, q: intIn(0, 8), ilvl: num, sub: str, ench: num, st: numMap, dur: numPair };
 // scan: Auctionator's last scan price (copper), for the app to find the player's auction house (core/market).
 const BAG_ITEM = { id: int, name: str, q: intIn(0, 8), n: int, ilvl: num, sub: str, equip: str, st: numMap, bound: bool, scan: num };
+// scans: Auctionator's fresh scan prices beyond the bags ([id, copper] each, the addon's Gold.Scans), the same use.
+const SCANS = v => Array.isArray(v) && v.length <= LIST_MAX.scans && v.every(p => numPair(p) && int(p[0]) && p[1] > 0);
 const SPELL = { name: str, rank: int, passive: bool };
 const NEXT_SPELL = { name: str, rank: int, level: int };
 const TRAIN_DUE = { name: str, rank: int, cost: num };
@@ -88,7 +90,7 @@ const SHAPES = {
   talents: { spec: str, role: str, spent: int, unspent: int, nodes: list(NODE, LIST_MAX.nodes), guide: shape(GUIDE) },
   spells: { tabs: list(SPELL_TAB, LIST_MAX.spellTabs), next: list(NEXT_SPELL, LIST_MAX.nextSpells), trainer: shape(TRAINER) },
   gear: { items: list(GEAR_ITEM, LIST_MAX.gearItems), empty: v => Array.isArray(v) && v.length <= LIST_MAX.gearEmpty && v.every(int) },
-  bags: { slots: int, free: int, items: list(BAG_ITEM, LIST_MAX.bagItems), junk: shape({ n: int, copper: num }), more: int },
+  bags: { slots: int, free: int, items: list(BAG_ITEM, LIST_MAX.bagItems), junk: shape({ n: int, copper: num }), more: int, scans: SCANS },
   skills: { prof: list(SKILL, LIST_MAX.skills), weapon: list(SKILL, LIST_MAX.skills) },
   quests: { count: int, max: int, unread: int, list: list(QUEST, LIST_MAX.quests) },
   rep: { list: list(REP, LIST_MAX.rep), collapsed: int, more: int },

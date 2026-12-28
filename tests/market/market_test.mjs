@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createMarket, pricesFile, REFRESH_MS } from '../../core/market/market.mjs';
+import { createMarket, pricesFile, REFRESH_MS, RECHECK_MS } from '../../core/market/market.mjs';
 
 const HOUSES = [
   { house_key: 17, region: 'us', house_id: 0, name: 'All Auction Houses', house_type: 'unified' },
@@ -163,16 +163,18 @@ test('market: the whole house, page by page, into Prices.lua (loot and the rest)
   const lua = mk.pricesLua();
   assert.match(lua, /SpellmindPricesData = \{ house = "all US houses", at = \d+, stamp = \d+, items = \{/);
   assert.match(lua, /\[1000\]=50,\[1001\]=70/, 'the market value, else the lowest');
-  assert.match(lua, /\[1202\]=70\n\}, names/, 'all pages');
+  assert.match(lua, /\[1202\]=70\n\}, low/, 'all pages');
   assert.ok(lua.includes('names = {\n[1000]="Silk \\"Cloth\\" \\\\ x",[1001]="Mithril Bar"\n}'), 'names, escaped');
   assert.ok(lua.includes('quality = {\n[1001]=2\n}'), 'qualities other than common');
   assert.ok(lua.includes('gear = {\n[1001]={4,2,25,30}\n}'), 'armour and weapons: class, subclass, required level, item level');
+  assert.match(lua, /low = \{\n\[1001\]=50,\[1002\]=50,/, 'the cheapest listing beside the market value');
+  assert.doesNotMatch(lua, /low = \{\n\[1000\]/, 'not where it\'s the same');
   // It parses as Lua, and reads back.
   const { lauxlib, lualib, lua: L, to_luastring } = (await import('fengari')).default;
   const st = lauxlib.luaL_newstate();
   lualib.luaL_openlibs(st);
-  assert.equal(lauxlib.luaL_dostring(st, to_luastring(`${lua}\nreturn SpellmindPricesData.names[1000] .. "|" .. SpellmindPricesData.items[1202]`)), 0);
-  assert.equal(L.lua_tojsstring(st, -1), 'Silk "Cloth" \\ x|70');
+  assert.equal(lauxlib.luaL_dostring(st, to_luastring(`${lua}\nreturn SpellmindPricesData.names[1000] .. "|" .. SpellmindPricesData.items[1202] .. "|" .. SpellmindPricesData.low[1202]`)), 0);
+  assert.equal(L.lua_tojsstring(st, -1), 'Silk "Cloth" \\ x|70|50');
   assert.equal(asked.filter(u => u.includes('offset=')).length, 3, 'two pages, one asked twice (busy)');
   assert.equal(await mk.updateFull(), false, 'not again soon');
   // A restart within the hours: Prices.lua from what was kept on disk, Forever AH not asked.
@@ -362,4 +364,40 @@ test('market: Prices.lua put back empty by an addon update (CurseForge\'s) is wr
   assert.ok(fs.existsSync(file));
   assert.equal(pricesFile(path.join(dir, 'none', 'Prices.lua')).write('x'), false);
   assert.deepEqual(fs.readdirSync(dir), ['Prices.lua'], 'no temporary file left');
+});
+
+test('market: a found house is checked again against newer scans, and another that clearly fits better takes its place (seen 2026-12-28: one found on Dec 5 was wrong for three weeks)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-market-'));
+  const file = path.join(dir, 'market.json');
+  // Found long ago, wrongly: #110 (house 2), no check since.
+  fs.writeFileSync(file, JSON.stringify({ found: { 'us:Alliance': { key: 2, at: 1 } }, tried: {} }));
+  const r = rig({ file });
+  await r.mk.update(game(BAGS));
+  assert.equal(r.mk.table().house, 'your house (#110)', 'no scans to go by: kept');
+  // Two bag items scanned, and the addon's fresh scans of other items (bags.scans): enough to compare.
+  const g = { state: { char: { faction: 'Alliance', region: 1 }, bags: { items: BAGS.map(it => ({ ...it, scan: { 2589: 27, 4306: 1500 }[it.id] })), scans: [[3719, 1080], [4306, 9], ['x', 1]] } } };
+  await r.mk.update(g);
+  assert.equal(r.mk.table().house, 'your house (#111)', 'moved to the house the scans fit');
+  assert.deepEqual(r.mk.table().items.find(x => x[0] === 4306).slice(0, 2), [4306, 1550], 'its prices, asked again');
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).found['us:Alliance'].key, 3, 'kept');
+  // The same scans again: not checked again (no house asked).
+  const n = r.asked.length;
+  r.tick(RECHECK_MS + 1);
+  await r.mk.update(g);
+  assert.equal(r.asked.filter(u => /ids=/.test(u)).length, r.asked.slice(0, n).filter(u => /ids=/.test(u)).length, 'nothing asked for the same scans');
+  // New scans within the half hour: not yet; after it, checked, and the house that still fits stays.
+  const g2 = { state: { ...g.state, bags: { ...g.state.bags, scans: [[3719, 1090]] } } };
+  await r.mk.update(g2);
+  const before = r.asked.length;
+  r.tick(RECHECK_MS + 1);
+  await r.mk.update(g2);
+  assert.ok(r.asked.length > before, 'checked again');
+  assert.equal(r.mk.table().house, 'your house (#111)');
+});
+
+test('market: the scans aren\'t for the AI', async () => {
+  const r = rig({ setting: 'off' });
+  const g = r.mk.enrich({ state: { char: {}, bags: { items: BAGS, scans: [[3719, 1080]] } } });
+  assert.equal('scans' in g.state.bags, false);
+  assert.equal(g.state.bags.items.length, BAGS.length);
 });

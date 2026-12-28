@@ -342,7 +342,8 @@ end
 
 -- The auction house's price (the app's, from Forever AH) as its own line, like Auctionator's
 -- "Auction" (the player, 2026-12-05: "best as its own line item similar to 'Auction'"): left
--- "Auction" in Spellmind's purple, right its market value; holding Shift, the stack's ("Auction x20").
+-- "Auction" in Spellmind's purple, right its cheapest listing and market value; holding Shift, the
+-- stack's ("Auction x20").
 -- The market value: the lowest listing can be one odd 1c one (seen live on the US pool).
 -- Forever AH's "sold per day" counts what leaves the house, expired too (52,509 Linen Cloth a day
 -- with 19,421 listed), so it isn't shown. Not for what can't be sold there.
@@ -353,9 +354,17 @@ function T.AHPrice(link, data, tooltip)
 	local p = id and ns.Gold.Price(id)
 	if not p or Soulbound(data) then return nil end
 	local n = (type(IsShiftKeyDown) == "function" and IsShiftKeyDown()) and StackOf(data, tooltip) or 1
-	-- The market value only (the player, 2026-12-05: "lowest" made it long; the AI still gets both),
-	-- in coin icons like the game's other price lines.
-	return "Auction" .. (n > 1 and (" x" .. n) or ""), T.Coins(math.floor((p.market or p.min) * n + 0.5))
+	-- The cheapest listing, then the market value in grey (the player, 2026-12-28: "show both prices";
+	-- the market value alone read 25s where the house sold at 16s), named "2-week avg" (the player, the
+	-- same day): Forever AH's 14-day average of each day's 10th-percentile price, recent days counting
+	-- more. One when they're the same or only one is known. In coin icons like the game's other price lines.
+	local low, market = p.min, p.market
+	local function C(v) return T.Coins(math.floor(v * n + 0.5)) end
+	local left = "Auction" .. (n > 1 and (" x" .. n) or "")
+	if low and market and math.floor(low * n + 0.5) ~= math.floor(market * n + 0.5) then
+		return left, C(low) .. " |cff9d9d9d(2-week avg|r " .. C(market) .. "|cff9d9d9d)|r"
+	end
+	return left, C(low or market)
 end
 
 -- Sell advice: grey junk; gear that can't be used or is worse than what's worn (safe to sell when

@@ -513,7 +513,9 @@ function Build.bags()
 		items[i] = O("id", e.id, "name", e.name, "q", e.q, "n", e.n, "ilvl", e.ilvl, "sub", e.sub, "equip", e.equip, "st", e.st, "bound", e.bound, "scan", scan)
 	end
 	local more = #list - #items
-	return O("v", 1, "slots", slots, "free", free, "items", items,
+	-- scans: Auctionator's fresh scan prices beyond the bags ({ id, copper } each), the same use (Gold.Scans).
+	local scans = ns.Gold and ns.Gold.Scans and ns.Gold.Scans() or nil
+	return O("v", 1, "slots", slots, "free", free, "items", items, "scans", scans,
 		"junk", junkN > 0 and O("n", junkN, "copper", junkCopper) or nil, "more", more > 0 and more or nil, "omitted", nil)
 end
 
@@ -766,7 +768,8 @@ local function Omit(obj, name)
 	Set(obj, "omitted", om)
 end
 
--- Each trim: { name, fn(obj) -> true while it can cut more (called again until the part fits) }.
+-- Each trim: { name, fn(obj) -> true while it can cut more (called again until the part fits) }; a
+-- trim named false isn't named in omitted.
 local TRIMS = {
 	quests = {
 		{ "obj.text", function(obj)
@@ -782,6 +785,8 @@ local TRIMS = {
 		end },
 	},
 	bags = {
+		-- The scans first, unnamed: they're for the app's house finding, nothing the AI misses.
+		{ false, function(obj) Set(obj, "scans", nil) end },
 		{ "items", function(obj)
 			local items = Get(obj, "items")
 			if type(items) ~= "table" or #items == 0 then return false end
@@ -857,7 +862,7 @@ function S.Fit(name, obj, z)
 	local json, body, deflated = Encode(obj, z)
 	if body then return json, body, deflated end
 	for _, trim in ipairs(TRIMS[name] or {}) do
-		Omit(obj, trim[1])
+		if trim[1] then Omit(obj, trim[1]) end
 		repeat
 			local more = trim[2](obj)
 			json, body, deflated = Encode(obj, z)

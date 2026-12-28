@@ -109,11 +109,12 @@ test('Gold: the app\'s auction house prices (Forever AH) without Auctionator, ke
   assert.match(ah.right, /59s/, '20 Light Leather at its market 2s 60c, 14 Linen Cloth at its lowest 50c (no market value)');
   assert.match(ah.sub, /\(Forever AH, all US houses\)/, 'says where they\'re from');
   assert.equal(vm.evaluate('NS.db.prices.items[2318][1]'), '200', 'kept in SpellmindDB');
-  const ahp = (link, data = '{ lines = {} }') => Object.values(vm.json(`{ NS.Tooltip.AHPrice(${link}, ${data}) }`) || {});
+  const plain = t => String(t).replace(/\|c[0-9a-f]{8}|\|r/g, '');
+  const ahp = (link, data = '{ lines = {} }') => Object.values(vm.json(`{ NS.Tooltip.AHPrice(${link}, ${data}) }`) || {}).map(plain);
   const line = ahp('STUB.ItemLink(2318)').join(' = ');
-  assert.equal(line, 'Auction = 2s 60c', 'its own line, the market value alone');
+  assert.equal(line, 'Auction = 2s (2-week avg 2s 60c)', 'its own line: the cheapest listing, then the market value (the player, 2026-12-28: "show both prices")');
   vm.run('GetCoinTextureString = function(c) return "C" .. c end');
-  assert.equal(ahp('STUB.ItemLink(2318)')[1], 'C260', 'the game\'s coin icons when it has them');
+  assert.equal(ahp('STUB.ItemLink(2318)')[1], 'C200 (2-week avg C260)', 'the game\'s coin icons when it has them');
   vm.run('GetCoinTextureString = nil');
   assert.doesNotMatch(line, /sold/);
   assert.deepEqual(ahp('STUB.ItemLink(2589)'), ['Auction', '50c'], 'no market value: the lowest alone');
@@ -121,7 +122,7 @@ test('Gold: the app\'s auction house prices (Forever AH) without Auctionator, ke
   assert.deepEqual(ahp('STUB.ItemLink(2318)', '{ lines = { { leftText = "Soulbound" } } }'), [], 'soulbound: none');
   // Holding Shift: the stack's (its guid, as a bag slot's tooltip has it).
   vm.run('C_Item.GetItemLocation = function(g) return g == "G1" and { g = g } or nil end; C_Item.GetStackCount = function(loc) return 20 end; STUB.shift = true');
-  assert.match(ahp('STUB.ItemLink(2318)', '{ lines = {}, guid = "G1" }').join(' = '), /^Auction x20 = 52s$/);
+  assert.match(ahp('STUB.ItemLink(2318)', '{ lines = {}, guid = "G1" }').join(' = '), /^Auction x20 = 40s \(2-week avg 52s\)$/);
   // Seen on Forever: no guid way. The button the tooltip is for: the game's bag button (its bag and
   // slot: 12 Light Leather in bag 0, slot 2), else the count on its icon (Baganator's).
   vm.run('C_Item.GetItemLocation = nil');
@@ -134,12 +135,12 @@ test('Gold: the app\'s auction house prices (Forever AH) without Auctionator, ke
   assert.equal(tipFor('{ GetID = function() return 2 end, GetBagID = function() return 0 end }')[0], 'Auction', 'without Shift: one');
   // On the tooltip itself.
   vm.run('STUB.ShowItem(GameTooltip, STUB.ItemLink(2318))');
-  assert.ok(Object.values(vm.json('GameTooltip.added') || {}).some(l => /^Auction = 2s 60c/.test(l)), JSON.stringify(vm.json('GameTooltip.added')));
+  assert.ok(Object.values(vm.json('GameTooltip.added') || {}).some(l => /^Auction = 2s .*2s 60c/.test(l)), JSON.stringify(vm.json('GameTooltip.added')));
   // With the game's Sell Price line: right under it, before Spellmind's other lines, once.
   vm.run('STUB.sellLine = true; STUB.ShowItem(GameTooltip, STUB.ItemLink(2318)); STUB.sellLine = nil');
   const added = Object.values(vm.json('GameTooltip.added') || {});
   assert.equal(added[0], 'Sell Price:');
-  assert.match(added[1], /^Auction = 2s 60c/, JSON.stringify(added));
+  assert.match(added[1], /^Auction = 2s .*2s 60c/, JSON.stringify(added));
   assert.equal(added.filter(l => /Auction/.test(l)).length, 1, 'not again at the bottom');
   // Auctionator's scan first when there is one.
   vm.run('Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(_, id) return ({ [2318] = 300 })[id] end } } }');
@@ -154,7 +155,11 @@ test('Gold: the app\'s auction house prices (Forever AH) without Auctionator, ke
   vm.run('SpellmindPricesData = { house = "your house (#123)", at = 1, items = { [4306] = 205, [2318] = 999 } }');
   assert.deepEqual(ahp('"|Hitem:4306::::|h[Silk Cloth]|h"'), ['Auction', '2s 5c'], 'loot: the file\'s price');
   vm.run('NS.Gold.TakePrices({ house = "all US houses", items = { { 2318, 200, 260 } } })');
-  assert.deepEqual(ahp('STUB.ItemLink(2318)'), ['Auction', '2s 60c'], 'the bags\' live one first');
+  assert.deepEqual(ahp('STUB.ItemLink(2318)'), ['Auction', '2s (2-week avg 2s 60c)'], 'the bags\' live one first');
+  // The file's cheapest listing beside its market value (low), where they differ.
+  vm.run('SpellmindPricesData = { house = "your house (#110)", at = 1, items = { [4481] = 2562, [4306] = 205 }, low = { [4481] = 1585 } }');
+  assert.deepEqual(ahp('"|Hitem:4481::::|h[Cresting Charm]|h"'), ['Auction', '15s 85c (2-week avg 25s 62c)']);
+  assert.deepEqual(ahp('"|Hitem:4306::::|h[Silk Cloth]|h"'), ['Auction', '2s 5c'], 'no cheapest listing apart: one price');
   vm.run('SpellmindPricesData = nil');
 });
 
@@ -181,4 +186,33 @@ test('weapon skills: only a weapon you wear that\'s well behind (the review: the
   vm.run('STUB.equipped[17] = { id = 2140, link = STUB.ItemLink(2140) }');
   d = drawn(vm, 'professions');
   assert.ok(d.some(x => /Swords 40\/75/.test(x.text || '') && /miss often/.test(x.sub)), JSON.stringify(d.map(x => x.text)));
+});
+
+test('Gold: Auctionator\'s fresh scans beyond the bags go in the bags part, for the app to find the player\'s house (seen 2026-12-28: a wrong house kept)', async () => {
+  const vm = session();
+  assert.equal(vm.evaluate('tostring(NS.Gold.Scans())'), 'nil', 'no Auctionator: none');
+  // 50 items in the whole house's list; Auctionator has 40 of them, 35 seen within a day.
+  vm.run(`SpellmindPricesData = { house = "x", at = 1, items = {} }
+    for i = 1, 50 do SpellmindPricesData.items[1000 + i] = 100 end
+    STUB.lookups = 0
+    Auctionator = { API = { v1 = {
+      GetAuctionPriceByItemID = function(_, id) STUB.lookups = STUB.lookups + 1; return (id > 1010) and (id * 2) or nil end,
+      GetAuctionAgeByItemID = function(_, id) return (id <= 1015) and 5 or 0 end,
+    } } }`);
+  const scans = vm.json('NS.Gold.Scans()');
+  assert.equal(scans.length, 30, 'at most 30');
+  assert.ok(scans.every(([id, p]) => id > 1015 && p === id * 2), 'only fresh ones, with their prices');
+  assert.deepEqual(scans[0], [1016, 2032]);
+  assert.ok(scans[29][0] >= 1045, 'spread across them, not the first 30');
+  // Worked out once a minute at most.
+  const n = vm.evaluate('STUB.lookups');
+  vm.json('NS.Gold.Scans()');
+  assert.equal(vm.evaluate('STUB.lookups'), n);
+  // In the bags part, and the app takes it.
+  const bags = JSON.parse(vm.evaluate('NS.State.JSON.encode(NS.State.Collect.bags())'));
+  assert.equal(bags.scans.length, 30);
+  const { validatePart } = await import('../../core/link/charstate.mjs');
+  assert.equal(validatePart('bags', bags).ok, true);
+  assert.equal(validatePart('bags', { ...bags, scans: [[1, 'x']] }).ok, false, 'a bad pair: malformed');
+  vm.run('SpellmindPricesData = nil; Auctionator = nil');
 });
